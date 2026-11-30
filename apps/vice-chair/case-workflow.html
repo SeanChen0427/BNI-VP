@@ -11,7 +11,7 @@
   <script src="assets/js/auth.js?v=8"></script>
   <script src="assets/js/supabase-data.js?v=4"></script>
   <script src="core/calendar-domain.js?v=5"></script>
-  <script src="core/case-domain.js?v=12"></script>
+  <script src="core/case-domain.js?v=13"></script>
   <script src="assets/js/task-store.js?v=8"></script>
   <script src="assets/js/case-state-store.js?v=16"></script>
   <script src="services/case-files.js?v=8"></script>
@@ -102,12 +102,12 @@
             <button id="saveFeedback" class="primary">儲存我的回饋</button>
           </div>
           <div class="feedback-list" id="feedbackList"></div>
-          <div class="open-vote-bar"><div><b id="openVoteTitle">尚未達回饋門檻</b><small>只有副主席可開啟投票；開啟時會保存投票資格快照。</small></div><button id="openVote" class="primary vp-control" disabled>開啟系統投票</button></div>
+          <div class="open-vote-bar"><div><b id="openVoteTitle">尚未達回饋門檻</b><small>副主席可開啟投票；本人迴避時由本案主訪委員代理。開啟時保存投票資格快照。</small></div><button id="openVote" class="primary vp-control" disabled>開啟系統投票</button></div>
         </section>
 
         <section class="card vote-card" id="voteSection">
           <div class="section-title"><span>04</span><div><h2>系統投票</h2><p>副主席選擇發布群組並複製完整呼喚，會員委員秘書Bot會用 Reply 回覆免登入投票圖卡</p></div></div>
-          <div class="vote-locked" id="voteLocked"><b>投票尚未開啟</b><span>需先完成回饋門檻，再由副主席開啟。</span></div>
+          <div class="vote-locked" id="voteLocked"><b>投票尚未開啟</b><span>需先完成回饋門檻，再由副主席或本案代理主訪委員開啟。</span></div>
           <div id="voteWorkspace" hidden>
             <div class="vote-topline">
               <span id="voteSnapshot">投票資格快照 7 人</span>
@@ -185,7 +185,7 @@
           <div class="case-stage"><span id="stageNumber">3</span><div><small>目前階段</small><strong id="stageTitle">蒐集委員回饋</strong></div></div>
           <div class="progress"><i><em id="progressBar"></em></i><span id="progressText">30%</span></div>
           <dl class="case-summary"><div><dt>案件編號</dt><dd id="caseId">未編號</dd></div><div><dt>申請者</dt><dd id="summaryApplicant">未填寫</dd></div><div><dt>有效基數</dt><dd id="summaryBase">7 人</dd></div><div><dt>最低參與</dt><dd id="summaryQuorum">4 人</dd></div><div><dt>LINE Bot</dt><dd>會員委員秘書Bot</dd></div><div><dt>資料保存</dt><dd>Supabase 正式資料</dd></div></dl>
-          <div class="permission-note"><b>副主席權限</b><span id="permissionText">目前可操作開票、通知、送三長群與結案。</span></div>
+          <div class="permission-note"><b>案件流程權限</b><span id="permissionText">目前可操作開票、通知、送三長群與結案。</span></div>
           <button id="resetCase" class="ghost reset-case">清除並重設案件流程</button>
         </section>
         <section class="card log-card" data-guide-id="workflow.activity-card"><div class="side-head"><small>AUDIT LOG</small><h2>案件歷程</h2></div><ol id="activityLog"></ol></section>
@@ -198,7 +198,7 @@
   <script src="services/interview-template.js?v=4"></script>
   <script src="services/archive-template-copy.js?v=4"></script>
   <script src="assets/js/template-copy-panel.js?v=1"></script>
-  <script src="assets/js/case-workflow.js?v=34"></script>
+  <script src="assets/js/case-workflow.js?v=35"></script>
   <script src="assets/js/workspace-nav.js?v=26"></script>
   <script src="assets/js/renewal-foundation-case-link.js?v=1"></script>
 </body>

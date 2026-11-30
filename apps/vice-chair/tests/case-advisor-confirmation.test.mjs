@@ -13,7 +13,7 @@ test("董顧確認使用獨立後端動作，只更新最新正式案件的董�
 
   assert.match(edge, /body\.kind === "advisor-confirmation"/);
   assert.match(edge, /saveCaseAdvisorConfirmation\(access, existing, context, body\.value\)/);
-  assert.match(handler, /leadership\(context\)/);
+  assert.match(handler, /caseManagement\(access, context\)/);
   assert.match(handler, /currentWorkflow\.leadersSent/);
   assert.match(handler, /vote_snapshots\?case_id=.*select=result/);
   assert.match(handler, /\["approved", "rejected"\]\.includes\(decision\)/);
@@ -37,7 +37,7 @@ test("三長群步驟先由後端保存，成功後才解鎖董顧確認", () =>
 
   assert.match(edge, /body\.kind === "leaders-sent"/);
   assert.match(edge, /saveCaseLeadersSent\(access, existing, context, body\.value\)/);
-  assert.match(apiHandler, /leadership\(context\)/);
+  assert.match(apiHandler, /caseManagement\(access, context\)/);
   assert.match(apiHandler, /vote_snapshots\?case_id=.*select=result/);
   assert.match(apiHandler, /leadersSent: true/);
   assert.match(apiHandler, /p_expected_revision: Number\(existing\?\.revision \|\| 0\)/);
@@ -82,5 +82,5 @@ test("案件頁等 Supabase 保存成功才套用董顧狀態，失敗時顯示�
   assert.match(html, /id="advisorSaveState"[^>]*role="status"/);
   assert.match(html, /id="closeCaseHint"/);
   assert.match(html, /case-state-store\.js\?v=16/);
-  assert.match(html, /case-workflow\.js\?v=34/);
+  assert.match(html, /case-workflow\.js\?v=35/);
 });

@@ -9,7 +9,6 @@
   const committee = [authConfig.vpName, ...authConfig.committee];
   const canDelete = session.role === "vp" || session.role === "admin";
   const canViewArchive = session.role === "vp" || session.role === "admin";
-  const canManageDecision = session.role === "vp";
   window.addEventListener("fulian:storage-cleanup-warning",event=>{
     alert(`案件資料已刪除，但有 ${event.detail?.count||1} 個伺服器 Word 檔暫時清理失敗。系統已保留待處理紀錄，不會靜默忽略。`);
   });
@@ -156,6 +155,8 @@
   }
 
   function card({ task, state, stage }) {
+    const management = domain.decisionManagement(task, session, authConfig);
+    const canManageDecision = management.canManage;
     const type = typeMap[task.type] || typeMap.special;
     const deadline = due(task);
     const people = [task.lead, ...(task.companions || [])].filter(Boolean);
@@ -211,6 +212,7 @@
     const decisionAction = decisionStage
       && !task.handoverPending
       && feedbackStarted
+      && !management.recused
       && (stage !== "advisor" || canManageDecision)
       ? `<a class="main" href="${flow}${decisionAnchor}">${decisionLabel}</a>`
       : "";

@@ -100,8 +100,8 @@ assert.match(workflowSource, /\$\$\("\.vp-only-section"\)/);
 assert.match(workflowSource, /classList\.toggle\("committee-view",!allowed\)/);
 assert.match(
   workflowSource,
-  /#copyLeaders"\)\.addEventListener\("click",async\(\)=>\{[\s\S]*?if\(!isVp\(\)\|\|/,
-  "委員不得由畫面外觸發三長群文案操作"
+  /#copyLeaders"\)\.addEventListener\("click",async\(\)=>\{[\s\S]*?if\(!canManageCase\(\)\|\|/,
+  "未授權委員不得由畫面外觸發三長群文案操作"
 );
 assert.match(
   boardSource,
@@ -125,7 +125,7 @@ assert.match(
 );
 assert.match(
   readFileSync(new URL("../case-board.html", import.meta.url), "utf8"),
-  /assets\/js\/case-board\.js\?v=18/,
+  /assets\/js\/case-board\.js\?v=19/,
   "案件中心必須載入階段式決議入口的新版程式"
 );
 

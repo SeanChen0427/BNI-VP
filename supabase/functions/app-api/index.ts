@@ -4192,7 +4192,23 @@ async function taskAccess(sourceReference: string, context: Context) {
   if (!task) throw Object.assign(new Error("找不到指定案件"), { status: 404 });
   const assignments = await db(`task_assignments?task_id=eq.${task.id}&select=person_id`);
   const assigned = (assignments || []).some((item: any) => item.person_id === context.personId);
-  return { task, assigned, leadership: ["admin", "vp"].includes(context.role) };
+  const roster = context.role === "committee" ? await activeVotingRoster() : [];
+  const management = globalThis.FulianCaseDomain.decisionManagement({
+    type: task.category,
+    member: task.title,
+    lead: task.lead_person_id === context.personId ? context.name : "",
+    handoverPending: task.handover_pending,
+  }, context, {
+    vpName: roster.find((item: any) => item.role === "vp")?.people?.display_name || "",
+    committee: roster.filter((item: any) => item.role === "committee").map((item: any) => item.people?.display_name),
+  });
+  return { task, assigned, leadership: ["admin", "vp"].includes(context.role), canManageDecision: management.canManage };
+}
+
+function caseManagement(access: any, context: Context) {
+  if (!access.canManageDecision) {
+    throw Object.assign(new Error("只有未迴避的副主席、Admin 或本案代理主訪委員可操作此流程"), { status: 403 });
+  }
 }
 
 async function ensureTaskCase(access: any, context: Context) {
@@ -4441,7 +4457,7 @@ async function markCaseFeedbackNoticeSent(access: any, delivery: any, target: an
 }
 
 async function prepareCaseFeedbackCall(access: any, existing: any, context: Context, expectedRevision: number, requestedEnvironment: unknown) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用委員回饋呼喚"), { status: 409 });
   }
@@ -4535,7 +4551,7 @@ async function prepareCaseFeedbackCall(access: any, existing: any, context: Cont
 }
 
 async function sendCaseFeedbackNotice(access: any, existing: any, context: Context) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用委員回饋通知"), { status: 409 });
   }
@@ -4644,7 +4660,7 @@ async function sendCaseFeedbackNotice(access: any, existing: any, context: Conte
 }
 
 async function openVoteSnapshot(access: any, existing: any, workflow: any, context: Context, materializeLegacy = false) {
-  if (context.role !== "vp" && !materializeLegacy) throw Object.assign(new Error("只有副主席可以開啟投票"), { status: 403 });
+  if (!materializeLegacy) caseManagement(access, context);
   if (String(access.task.title || "").trim() === context.name) {
     throw Object.assign(new Error("申請者本人須迴避，不得開啟本案投票"), { status: 403 });
   }
@@ -4697,7 +4713,7 @@ async function markCaseVoteNoticeSent(access: any, delivery: any, snapshot: any,
 }
 
 async function markCaseVoteNoticeCopied(access: any, existing: any, context: Context, expectedRevision: number) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用委員投票通知"), { status: 409 });
   }
@@ -4746,7 +4762,7 @@ async function markCaseVoteNoticeCopied(access: any, existing: any, context: Con
 }
 
 async function prepareCaseVoteCall(access: any, existing: any, context: Context, expectedRevision: number, requestedEnvironment: unknown) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用委員投票呼喚"), { status: 409 });
   }
@@ -4833,7 +4849,7 @@ async function prepareCaseVoteCall(access: any, existing: any, context: Context,
 }
 
 async function sendCaseVoteNotice(access: any, existing: any, context: Context) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用委員投票通知"), { status: 409 });
   }
@@ -5018,7 +5034,7 @@ async function markCaseResultAnnouncementSent(access: any, delivery: any, target
 }
 
 async function sendCaseResultAnnouncement(access: any, existing: any, context: Context) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用正式結果公告"), { status: 409 });
   }
@@ -5133,7 +5149,7 @@ function caseWorkflowLogTime() {
 }
 
 async function saveCaseResultAnnouncementCopy(access: any, existing: any, context: Context) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件類型不適用正式結果公告"), { status: 409 });
   }
@@ -5204,7 +5220,7 @@ async function saveCaseResultAnnouncementCopy(access: any, existing: any, contex
 }
 
 async function saveCaseLeadersSent(access: any, existing: any, context: Context, value: unknown) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件為訪談紀錄，不適用三長群確認"), { status: 409 });
   }
@@ -5263,7 +5279,7 @@ async function saveCaseLeadersSent(access: any, existing: any, context: Context,
 }
 
 async function saveCaseAdvisorConfirmation(access: any, existing: any, context: Context, value: unknown) {
-  leadership(context);
+  caseManagement(access, context);
   if (!["renewal", "new", "industry"].includes(access.task.category)) {
     throw Object.assign(new Error("此案件為訪談紀錄，不適用董事顧問確認"), { status: 409 });
   }
@@ -5367,6 +5383,9 @@ async function caseStatesApi(request: Request, context: Context) {
   const currentDraft = existing?.draft || {};
   const decisionCase = ["renewal", "new", "industry"].includes(access.task.category);
   const recordOnlyCase = ["midterm", "departure"].includes(access.task.category);
+  if (decisionCase && String(access.task.title || "").trim() === context.name && body.kind !== "draft") {
+    throw Object.assign(new Error("申請者本人須迴避，請由本案主訪委員代理流程"), { status: 403 });
+  }
   const packSpec=globalThis.FulianCaseDomain.documentPackSpec(access.task.category);
   const renewalFiles=packSpec?(await db(`task_case_files?task_id=eq.${access.task.id}&select=*&limit=1`))?.[0]:null;
   const renewalGate=await renewalWorkflow({access,workflow:currentWorkflow,draft:currentDraft,files:renewalFiles,sha256Text});
@@ -5489,7 +5508,7 @@ async function caseStatesApi(request: Request, context: Context) {
   let voteDeadlineUpdate = "";
 
   if (body.kind === "open-vote") {
-    const proposed = body.value && typeof body.value === "object" ? { ...body.value } : {};
+    const proposed = { ...currentWorkflow, form: { ...(currentWorkflow.form || {}), ...(body.value?.form || {}), caseType: access.task.category, applicant: access.task.title } };
     proposed.voteNoticeSent = false;
     delete proposed.voteNoticeSentAt;
     delete proposed.voteNoticeTargetName;
@@ -5548,7 +5567,7 @@ async function caseStatesApi(request: Request, context: Context) {
     }
   } else if (body.kind === "workflow") {
     const proposed = body.value && typeof body.value === "object" ? body.value : {};
-    if (access.leadership) {
+    if (access.canManageDecision || (access.leadership && !decisionCase)) {
       if (
         (Object.prototype.hasOwnProperty.call(proposed, "leadersSent")
           && Boolean(proposed.leadersSent) !== Boolean(currentWorkflow.leadersSent))
@@ -5685,7 +5704,7 @@ async function caseStatesApi(request: Request, context: Context) {
       }
     } else {
       if (!decisionCase) throw Object.assign(new Error("此案件類型不能由案件流程結案"), { status: 409 });
-      if (!access.leadership) throw Object.assign(new Error("只有副主席或 Admin 可結案"), { status: 403 });
+      caseManagement(access, context);
       if (workflow.advisorStatus !== "confirmed") {
         throw Object.assign(new Error("董事顧問尚未確認同意，不能結案"), { status: 409 });
       }

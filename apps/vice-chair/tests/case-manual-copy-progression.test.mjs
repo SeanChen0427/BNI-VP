@@ -39,7 +39,7 @@ test("複製正式公告文案以獨立後端動作登記人工發布，不消�
   assert.match(edge, /saveCaseResultAnnouncementCopy\(access, existing, context\)/);
   assert.match(store, /recordResultAnnouncementCopy: taskId => postAction/);
   assert.match(store, /"result-announcement-copy"/);
-  assert.match(handler, /leadership\(context\)/);
+  assert.match(handler, /caseManagement\(access, context\)/);
   assert.match(handler, /currentWorkflow\.advisorStatus !== "confirmed"/);
   assert.match(handler, /vote_snapshots\?case_id=.*select=result/);
   assert.match(handler, /decision !== "approved"/);
@@ -58,7 +58,7 @@ test("案件頁在剪貼簿與 Supabase 都成功後才開放通過案件結案"
   const end = workflow.indexOf('$("#sendResultAnnouncement").addEventListener', start);
   const handler = workflow.slice(start, end);
 
-  assert.match(workflow, /resultCopyReady=isVp\(\)&&approved&&fieldsValid&&state\.advisorStatus==="confirmed"/);
+  assert.match(workflow, /resultCopyReady=canManageCase\(\)&&approved&&fieldsValid&&state\.advisorStatus==="confirmed"/);
   assert.ok(handler.indexOf("navigator.clipboard.writeText(resultAnnouncementText())") >= 0);
   assert.ok(handler.indexOf("recordResultAnnouncementCopy(CASE_ID)") > handler.indexOf("navigator.clipboard.writeText(resultAnnouncementText())"));
   assert.match(handler, /await lastPersist/);

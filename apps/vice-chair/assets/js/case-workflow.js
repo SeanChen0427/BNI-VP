@@ -96,7 +96,9 @@ function loadState(){
 }
 
 function cloneInitial(){return JSON.parse(JSON.stringify(initialState));}
+function management(){return caseDomain.decisionManagement(sourceTask,authSession,authConfig);}
 function isVp(){return authSession.role==="vp";}
+function canManageCase(){return management().canManage;}
 function canViewNamedVotes(){return ["vp","admin"].includes(authSession.role);}
 function currentUser(){return String(authSession.name||"").trim();}
 function decisionRoster(){return caseDomain.decisionRoster(state,committee,$("#applicant").value);}
@@ -240,7 +242,8 @@ function renderWorkflow(){
 }
 
 function renderPermissions(){
-  const allowed=isVp();
+  const allowed=canManageCase();
+  $("#resetCase").disabled=!isVp();
   $$(".vp-control").forEach(node=>{
     node.classList.toggle("permission-disabled",!allowed);
     if("disabled" in node && !allowed)node.disabled=true;
@@ -249,7 +252,7 @@ function renderPermissions(){
     node.hidden=!allowed;
   });
   $(".workspace-grid").classList.toggle("committee-view",!allowed);
-  $("#permissionText").textContent=allowed?"目前可操作開票、通知、送三長群、正式公告與結案。":"委員可填寫回饋及投票；開票、發送與結案由副主席操作。";
+  $("#permissionText").textContent=management().delegated?"本案副主席本人迴避，由你以主訪委員身分代理開票、通知、董顧確認、公告與結案。":management().recused?"你是本案申請者，須迴避回饋、投票及流程操作；請由本案主訪委員接續。":allowed?"目前可操作開票、通知、送三長群、正式公告與結案。":"委員可填寫回饋及投票；開票、發送與結案由副主席操作。";
   $(".permission-note").classList.toggle("committee",!allowed);
 }
 
@@ -296,7 +299,7 @@ function renderFeedback(){
     return `<article class="feedback-item ${content?"":"empty"}"><span class="avatar">${escapeHtml(name.slice(-1))}</span><div><b>${escapeHtml(name)}・${escapeHtml(historical?"歷史回饋（不列入門檻）":roleLabel)}${recused?"（迴避）":""}</b><p>${recused?"本案不參與回饋與投票":escapeHtml(content)||"尚未填寫回饋"}</p>${byline}</div><em>${recused?"已迴避":content?"已回饋":"待回饋"}</em></article>`;
   }).join("");
   $("#openVoteTitle").textContent=count>=required?`已達 ${required} 人門檻，可開啟投票`:`尚差 ${required-count} 份回饋`;
-  $("#openVote").disabled=!(isVp()&&count>=required&&!state.votingOpen&&!state.closed);
+  $("#openVote").disabled=!(canManageCase()&&count>=required&&!state.votingOpen&&!state.closed);
 }
 
 function renderVote(){
@@ -325,7 +328,7 @@ function renderVote(){
   const privateVisible=canViewNamedVotes();
   const privateSection=$("#namedVoteDetails"),privateTools=$("#voteResultTools");
   privateSection.hidden=!privateVisible;
-  privateTools.hidden=!privateVisible;
+  privateTools.hidden=!canManageCase();
   if(privateVisible){
     const roster=decisionRoster();
     $("#namedVoteList").innerHTML=roster.map(item=>{
@@ -334,12 +337,12 @@ function renderVote(){
       const label=item.isRecused?"迴避":choice==="approve"?config().approve:choice==="reject"?config().reject:"尚未投票";
       return `<span class="named-vote-row ${status}"><b>${escapeHtml(name)}<small>${escapeHtml(state.voterSnapshot.length?"本案原資格者":roles[name]||"投票資格者")}</small></b><em>${escapeHtml(label)}</em></span>`;
     }).join("")||'<span class="named-vote-empty">投票資格快照建立後會顯示逐人票向。</span>';
-    const formed=["pass","reject"].includes(decision.status);
-    $("#downloadVoteResult").disabled=!formed;
-    $("#voteResultImageHint").textContent=formed
-      ?`目前圖面會顯示已投 ${decision.total}／${decision.base} 人及同意、不同意票數；不列具名票向。`
-      :"形成決議後可下載 PNG；圖面只含票數統計，不含具名票向。";
   }
+  const formed=["pass","reject"].includes(decision.status);
+  $("#downloadVoteResult").disabled=!canManageCase()||!formed;
+  $("#voteResultImageHint").textContent=formed
+    ?`目前圖面會顯示已投 ${decision.total}／${decision.base} 人及同意、不同意票數；不列具名票向。`
+    :"形成決議後可下載 PNG；圖面只含票數統計，不含具名票向。";
   const eligible=state.voterSnapshot.includes(currentUser());
   const accessReady=voteAccessReady();
   const callStatus=state.voteCallStatus||"";
@@ -352,7 +355,7 @@ function renderVote(){
   const callGroupLabel=voteEnvironmentLabel(callEnvironment);
   const environmentSelect=$("#voteCallEnvironment"),environmentHint=$("#voteCallEnvironmentHint");
   environmentSelect.value=selectedVoteEnvironment;
-  environmentSelect.disabled=!isVp()||Boolean(activeVoteCallText)||["replying","replied"].includes(callStatus);
+  environmentSelect.disabled=!canManageCase()||Boolean(activeVoteCallText)||["replying","replied"].includes(callStatus);
   environmentHint.textContent=canPromoteVoteCall
     ?"測試群圖卡已回覆；現在只可單向改發正式群，既有正式票會完整保留。"
     :selectedVoteEnvironment==="test"
@@ -373,7 +376,7 @@ function renderVote(){
   const own=state.votes[currentUser()]||"";
   $$("input[name=vote]").forEach(input=>input.checked=input.value===own);
   $("#voteNoticePreview").textContent=voteNotice();
-  $("#copyVoteNotice").disabled=!(isVp()&&state.votingOpen&&!state.closed&&deadline.valid&&!deadline.expired&&(callStatus!=="replied"||canPromoteVoteCall));
+  $("#copyVoteNotice").disabled=!(canManageCase()&&state.votingOpen&&!state.closed&&deadline.valid&&!deadline.expired&&(callStatus!=="replied"||canPromoteVoteCall));
   $("#copyVoteNotice").textContent=canPromoteVoteCall
     ?"改發正式群並複製新文案"
     :callStatus==="replied"
@@ -408,12 +411,12 @@ function renderResult(){
   const approved=decision.status==="pass",rejected=decision.status==="reject",isNew=$("#caseType").value==="new";
   $("#renewalExtra").hidden=$("#caseType").value!=="renewal";
   $("#leadersPreview").textContent=formed?leadersMessage():"尚未形成會員委員會決議，三長群文案會在過半參與且形成多數後產生。";
-  $("#copyLeaders").disabled=leadersSaving||!(isVp()&&formed&&!state.closed);
+  $("#copyLeaders").disabled=leadersSaving||!(canManageCase()&&formed&&!state.closed);
   $("#copyLeaders").textContent=state.leadersSent?"再次複製三長群文案":"複製三長群文案並完成此步驟";
-  $("#sendLeaders").disabled=leadersSaving||!(isVp()&&formed&&!state.leadersSent&&!state.closed);
+  $("#sendLeaders").disabled=leadersSaving||!(canManageCase()&&formed&&!state.leadersSent&&!state.closed);
   $("#sendLeaders").textContent=leadersSaving?"正在保存三長群步驟…":state.leadersSent?"三長群步驟已保存":"直接登記三長群已完成";
   if(!advisorDirty){$("#advisorStatus").value=state.advisorStatus;$("#advisorNote").value=state.advisorNote;}
-  const advisorEditable=isVp()&&state.leadersSent&&!state.resultAnnouncementSent&&!state.closed&&!advisorSaving&&!leadersSaving;
+  const advisorEditable=canManageCase()&&state.leadersSent&&!state.resultAnnouncementSent&&!state.closed&&!advisorSaving&&!leadersSaving;
   $("#advisorStatus").disabled=!advisorEditable;
   $("#advisorNote").disabled=!advisorEditable;
   $("#saveAdvisor").disabled=!advisorEditable;
@@ -437,15 +440,15 @@ function renderResult(){
               ? "董事顧問退回補充資料已保存；補充完成後可再次登記實際回覆。"
               : "尚未保存董事顧問回覆；選擇實際狀態後，請按「保存董顧確認」。";
   $("#resultReferrerRow").hidden=!isNew;
-  $("#resultReferrerName").disabled=!(isVp()&&isNew&&!state.resultAnnouncementSent&&!state.closed);
+  $("#resultReferrerName").disabled=!(canManageCase()&&isNew&&!state.resultAnnouncementSent&&!state.closed);
   const oldProfession=String(caseDraft().currentProfession||state.form?.currentProfession||"").trim();
   const referrerValid=!isNew||[...$("#resultReferrerName").options].some(option=>option.value===$("#resultReferrerName").value&&option.dataset.memberId);
   const fieldsValid=Boolean($("#applicant").value.trim()&&$("#profession").value.trim()&&referrerValid&&($("#caseType").value!=="industry"||oldProfession));
   $("#resultAnnouncementPreview").textContent=rejected?"本案表決不通過，依現行規則不發布公告群。":formed?resultAnnouncementText():"尚未形成會員委員會決議。";
-  const resultCopyReady=isVp()&&approved&&fieldsValid&&state.advisorStatus==="confirmed"&&!state.closed;
+  const resultCopyReady=canManageCase()&&approved&&fieldsValid&&state.advisorStatus==="confirmed"&&!state.closed;
   $("#copyResultAnnouncement").disabled=!resultCopyReady;
   $("#copyResultAnnouncement").textContent=state.resultAnnouncementSent?"再次複製公告文案":"複製公告文案並登記人工發布";
-  $("#sendResultAnnouncement").disabled=!(isVp()&&approved&&state.advisorStatus==="confirmed"&&fieldsValid&&!state.resultAnnouncementSent&&!state.closed);
+  $("#sendResultAnnouncement").disabled=!(canManageCase()&&approved&&state.advisorStatus==="confirmed"&&fieldsValid&&!state.resultAnnouncementSent&&!state.closed);
   $("#sendResultAnnouncement").textContent=state.resultAnnouncementSent
     ?state.resultAnnouncementMethod==="manual-copy"?"已改由人工貼上":"已發布正式公告"
     :"發送正式公告群";
@@ -466,7 +469,7 @@ function renderResult(){
             : "可選擇複製後人工貼到公告群，或由 Bot 發送；任一方式成功記錄後即可結案。";
   const mayClose=state.advisorStatus==="confirmed"&&(rejected||(approved&&state.resultAnnouncementSent));
   const closeCaseButton=$("#closeCase"),closeCaseHint=$("#closeCaseHint");
-  if(closeCaseButton)closeCaseButton.disabled=!(isVp()&&mayClose&&!state.closed);
+  if(closeCaseButton)closeCaseButton.disabled=!(canManageCase()&&mayClose&&!state.closed);
   if(closeCaseHint)closeCaseHint.textContent=state.closed
     ? "案件已結案存檔。"
     : !formed
@@ -518,7 +521,7 @@ function renderSummary(){
   const feedbackCallGroupLabel=feedbackEnvironmentLabel(feedbackCallEnvironment);
   const feedbackEnvironmentSelect=$("#feedbackCallEnvironment"),feedbackEnvironmentHint=$("#feedbackCallEnvironmentHint");
   feedbackEnvironmentSelect.value=selectedFeedbackEnvironment;
-  feedbackEnvironmentSelect.disabled=!isVp()||Boolean(activeFeedbackCallText)||["replying","replied"].includes(feedbackCallStatus);
+  feedbackEnvironmentSelect.disabled=!canManageCase()||Boolean(activeFeedbackCallText)||["replying","replied"].includes(feedbackCallStatus);
   feedbackEnvironmentHint.textContent=canPromoteFeedbackCall
     ?"測試群圖卡已回覆；現在只可單向改發正式群，既有正式回饋會完整保留。"
     :selectedFeedbackEnvironment==="test"
@@ -526,7 +529,7 @@ function renderSummary(){
     :"預設發布到正式群；所有回饋都直接寫入本案正式紀錄。";
   feedbackEnvironmentHint.classList.toggle("warning",canPromoteFeedbackCall||selectedFeedbackEnvironment==="test");
   $("#feedbackNoticePreview").textContent=feedbackNotice();
-  $("#copyFeedbackNotice").disabled=!(isVp()&&state.wordSaved&&!state.closed&&(feedbackCallStatus!=="replied"||canPromoteFeedbackCall));
+  $("#copyFeedbackNotice").disabled=!(canManageCase()&&state.wordSaved&&!state.closed&&(feedbackCallStatus!=="replied"||canPromoteFeedbackCall));
   $("#copyFeedbackNotice").textContent=canPromoteFeedbackCall
     ?"改發正式群並複製新文案"
     :feedbackCallStatus==="replied"
@@ -615,8 +618,8 @@ function restoreForm(){
   $("#recusedMember").value=recusedApplicant()||"無須迴避";
 }
 
-function persistNow(){state.form=collectForm();localStorage.setItem(STORAGE_KEY,JSON.stringify(state));$("#saveState").textContent="正在同步 Supabase…";render();lastPersist=window.FulianCaseStateStore.flush().then(()=>{$("#saveState").textContent="案件資料已保存至 Supabase";$("#saveTime").textContent=`最後同步 ${calendarDomain.formatTaipeiTime(new Date())}`}).catch(error=>{$("#saveState").textContent="Supabase 保存失敗";throw error});return lastPersist;}
-function scheduleSave(){$("#saveState").textContent="儲存中…";clearTimeout(saveTimer);saveTimer=setTimeout(persistNow,180);render();}
+function persistNow(){if(management().recused)return Promise.resolve();state.form=collectForm();localStorage.setItem(STORAGE_KEY,JSON.stringify(state));$("#saveState").textContent="正在同步 Supabase…";render();lastPersist=window.FulianCaseStateStore.flush().then(()=>{$("#saveState").textContent="案件資料已保存至 Supabase";$("#saveTime").textContent=`最後同步 ${calendarDomain.formatTaipeiTime(new Date())}`}).catch(error=>{$("#saveState").textContent="Supabase 保存失敗";throw error});return lastPersist;}
+function scheduleSave(){if(management().recused)return;$("#saveState").textContent="儲存中…";clearTimeout(saveTimer);saveTimer=setTimeout(persistNow,180);render();}
 
 async function storeWord(file){await window.FulianCaseFiles.saveGeneratedWord({caseId:CASE_ID,caseType:sourceTask?.type||"",blob:file,fileName:file.name,sourceLabel:"案件流程頁",domain:caseDomain,storage:localStorage,indexedDb:indexedDB,FileClass:File});state=loadState();}
 async function getWord(){return window.FulianCaseFiles.getCaseFile({caseId:CASE_ID,indexedDb:indexedDB});}
@@ -686,7 +689,7 @@ function bindEvents(){
   $("#wordFile").addEventListener("change",async event=>{const file=event.target.files[0];if(!file)return;try{await storeWord(file);render();await refreshTemplateCopy();toast("Word 已保存至 Supabase Private Storage")}catch(error){toast(error.message||"Word 保存失敗")}});
   $("#downloadWord").addEventListener("click",async()=>{const file=await getWord();if(!file)return toast("目前只有示範檔名，請先上傳真實 Word");const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   $("#copyFeedbackNotice").addEventListener("click",async()=>{
-    if(!isVp()||!state.wordSaved||state.closed)return;
+    if(!canManageCase()||!state.wordSaved||state.closed)return;
     const promotingToProduction=state.feedbackCallStatus==="replied"&&state.feedbackCallEnvironment==="test";
     const feedbackEnvironment=promotingToProduction?"production":selectedFeedbackEnvironment==="test"?"test":"production";
     const groupLabel=feedbackEnvironmentLabel(feedbackEnvironment);
@@ -717,9 +720,9 @@ function bindEvents(){
     }
   });
   $("#saveFeedback").addEventListener("click",async()=>{const text=$("#myFeedback").value.trim(),user=currentUser(),target=selectedFeedbackAuthor(),proxy=isVp()&&target!==user;if(!text)return toast("請先填寫回饋內容");if(!user)return toast("登入身份載入失敗，請重新登入後再試");if(state.closed||!editableFeedbackMembers().includes(target))return toast("此姓名不具本案可填寫回饋資格；原有回饋與投票仍保留");if(target!==user&&!isVp())return toast("只有副主席可以代填會員委員回饋");$("#saveState").textContent=proxy?`正在代填 ${target} 的回饋…`:"正在保存你的回饋…";lastPersist=window.FulianCaseStateStore.saveFeedback(CASE_ID,text,target);try{await lastPersist;feedbackDirty=false;state=loadState();render();$("#saveState").textContent=proxy?`${target} 的代填回饋已保存至 Supabase`:"你的回饋已保存至 Supabase";toast(proxy?`已代填 ${target} 的回饋`:"回饋已儲存")}catch(error){$("#saveState").textContent="Supabase 保存失敗";toast(error.message||"回饋保存失敗")}});
-  $("#openVote").addEventListener("click",async()=>{if(!isVp()||!feedbackReady())return;const deadline=voteDeadlineStatus();if(!deadline.valid)return toast("請先設定有效的投票截止時間");if(deadline.expired)return toast("投票期限已截止，請先更新截止時間");const proposed={...state,form:collectForm(),votingOpen:true};$("#saveState").textContent="正在建立投票資格快照…";lastPersist=window.FulianCaseStateStore.openVote(CASE_ID,proposed);try{await lastPersist;state=loadState();render();$("#saveState").textContent="投票已開啟並保存資格快照";toast("系統投票已開啟")}catch(error){$("#saveState").textContent="Supabase 保存失敗";toast(error.message||"投票開啟失敗")}});
+  $("#openVote").addEventListener("click",async()=>{if(!canManageCase()||!feedbackReady())return;const deadline=voteDeadlineStatus();if(!deadline.valid)return toast("請先設定有效的投票截止時間");if(deadline.expired)return toast("投票期限已截止，請先更新截止時間");const proposed={...state,form:collectForm(),votingOpen:true};$("#saveState").textContent="正在建立投票資格快照…";lastPersist=window.FulianCaseStateStore.openVote(CASE_ID,proposed);try{await lastPersist;state=loadState();render();$("#saveState").textContent="投票已開啟並保存資格快照";toast("系統投票已開啟")}catch(error){$("#saveState").textContent="Supabase 保存失敗";toast(error.message||"投票開啟失敗")}});
   $("#copyVoteNotice").addEventListener("click",async()=>{
-    if(!isVp())return;
+    if(!canManageCase())return;
     const deadline=voteDeadlineStatus();
     if(!deadline.valid)return toast("請先設定有效的投票截止時間");
     if(deadline.expired)return toast("投票期限已截止，請先更新截止時間");
@@ -743,7 +746,7 @@ function bindEvents(){
   });
   $("#submitVote").addEventListener("click",async()=>{const deadline=voteDeadlineStatus();if(!voteAccessReady())return toast(`請等會員委員秘書Bot在${voteEnvironmentLabel(state.voteCallEnvironment)}回覆投票圖卡`);if(!deadline.valid)return toast("請先設定有效的投票截止時間");if(deadline.expired)return toast("投票期限已截止");const selected=$("input[name=vote]:checked");if(!selected)return toast("請選擇投票選項");if(!state.voterSnapshot.includes(currentUser()))return toast("你不在本案投票資格快照中");$("#saveState").textContent="正在送出你的投票…";lastPersist=window.FulianCaseStateStore.saveVote(CASE_ID,selected.value);try{await lastPersist;state=loadState();render();$("#saveState").textContent="你的投票已安全記錄";toast("投票已記錄")}catch(error){$("#saveState").textContent="Supabase 保存失敗";toast(error.message||"投票失敗")}});
   $("#downloadVoteResult").addEventListener("click",async()=>{
-    if(!canViewNamedVotes()||!["pass","reject"].includes(voteDecision().status))return;
+    if(!canManageCase()||!["pass","reject"].includes(voteDecision().status))return;
     const button=$("#downloadVoteResult"),original=button.textContent;
     button.disabled=true;button.textContent="正在產生 PNG…";
     try{await window.FulianVoteResultImage.download(voteResultReport());toast("投票結果圖已下載");}
@@ -751,7 +754,7 @@ function bindEvents(){
     finally{button.textContent=original;renderVote();}
   });
   $("#copyLeaders").addEventListener("click",async()=>{
-    if(!isVp()||!["pass","reject"].includes(voteDecision().status))return;
+    if(!canManageCase()||!["pass","reject"].includes(voteDecision().status))return;
     try{await navigator.clipboard.writeText(leadersMessage())}
     catch{return toast("瀏覽器未允許複製，三長群步驟尚未完成")}
     if(state.leadersSent)return toast("三長群文案已再次複製");
@@ -770,7 +773,7 @@ function bindEvents(){
     catch(error){leadersSaving=false;state=loadState();render();$("#saveState").textContent="文案已複製，但三長群步驟保存失敗";toast(error.message||"請重新整理後再複製一次")}
   });
   $("#sendLeaders").addEventListener("click",async()=>{
-    if(!isVp()||!["pass","reject"].includes(voteDecision().status))return;
+    if(!canManageCase()||!["pass","reject"].includes(voteDecision().status))return;
     const button=$("#sendLeaders");
     leadersSaving=true;
     clearTimeout(saveTimer);
@@ -787,7 +790,7 @@ function bindEvents(){
     catch(error){leadersSaving=false;state=loadState();render();$("#saveState").textContent="三長群步驟保存失敗";toast(error.message||"三長群步驟保存失敗")}
   });
   $("#saveAdvisor").addEventListener("click",async()=>{
-    if(!isVp())return;
+    if(!canManageCase())return;
     const advisorStatus=$("#advisorStatus").value,advisorNote=$("#advisorNote").value.trim(),button=$("#saveAdvisor"),hint=$("#advisorSaveState");
     advisorSaving=true;
     clearTimeout(saveTimer);
@@ -805,7 +808,7 @@ function bindEvents(){
     catch(error){advisorSaving=false;advisorDirty=false;state=loadState();render();$("#saveState").textContent="董事顧問確認保存失敗";const failure=$("#advisorSaveState");failure.classList.add("warning");failure.textContent=`董事顧問確認尚未保存：${error.message||"請重新整理後再試"}`;toast(error.message||"董事顧問確認保存失敗")}
   });
   $("#copyResultAnnouncement").addEventListener("click",async()=>{
-    if(!isVp()||voteDecision().status!=="pass"||state.advisorStatus!=="confirmed")return;
+    if(!canManageCase()||voteDecision().status!=="pass"||state.advisorStatus!=="confirmed")return;
     try{await navigator.clipboard.writeText(resultAnnouncementText())}
     catch{return toast("瀏覽器未允許複製，正式公告步驟尚未完成")}
     if(state.resultAnnouncementSent)return toast("正式公告文案已再次複製");
@@ -823,7 +826,7 @@ function bindEvents(){
     catch(error){state=loadState();render();$("#saveState").textContent="文案已複製，但人工公告步驟尚未完成";toast(error.message||"請重新整理後再複製一次")}
   });
   $("#sendResultAnnouncement").addEventListener("click",async()=>{
-    if(!isVp()||voteDecision().status!=="pass"||state.advisorStatus!=="confirmed")return;
+    if(!canManageCase()||voteDecision().status!=="pass"||state.advisorStatus!=="confirmed")return;
     const text=resultAnnouncementText();
     if(!confirm(`即將發送到正式公告群，所有會員都會看到。\n此公告不會標註 @所有人，且同一案件成功送出後不能重複發送。\n\n${text}\n\n確定立即發送？`))return;
     const button=$("#sendResultAnnouncement");button.disabled=true;button.textContent="正式 LINE 發送中…";
@@ -840,7 +843,7 @@ function bindEvents(){
       toast(error.message||"正式公告發送失敗");
     }
   });
-  $("#closeCase").addEventListener("click",async()=>{const decision=voteDecision(),mayClose=state.advisorStatus==="confirmed"&&(decision.status==="reject"||(decision.status==="pass"&&state.resultAnnouncementSent));if(!isVp()||!mayClose)return;const proposed={...state,form:collectForm(),closed:true,log:[{text:"案件已由副主席確認結案存檔",time:nowLabel(),done:true},...(state.log||[])].slice(0,20)};$("#saveState").textContent="正在確認 Supabase 正式結案…";lastPersist=window.FulianCaseStateStore.saveWorkflow(CASE_ID,proposed);try{await lastPersist;state=loadState();render();await window.FulianTaskStore.refresh();sourceTask=window.FulianTaskStore.all().find(item=>item.id===CASE_ID)||sourceTask;$("#saveState").textContent="案件已正式結案並保存至 Supabase";toast("案件已結案存檔")}catch(error){$("#saveState").textContent="Supabase 結案失敗，案件仍維持原狀";render();toast(error.message||"案件結案同步失敗")}});
+  $("#closeCase").addEventListener("click",async()=>{const decision=voteDecision(),mayClose=state.advisorStatus==="confirmed"&&(decision.status==="reject"||(decision.status==="pass"&&state.resultAnnouncementSent));if(!canManageCase()||!mayClose)return;const proposed={...state,form:collectForm(),closed:true,log:[{text:"案件已由流程負責人確認結案存檔",time:nowLabel(),done:true},...(state.log||[])].slice(0,20)};$("#saveState").textContent="正在確認 Supabase 正式結案…";lastPersist=window.FulianCaseStateStore.saveWorkflow(CASE_ID,proposed);try{await lastPersist;state=loadState();render();await window.FulianTaskStore.refresh();sourceTask=window.FulianTaskStore.all().find(item=>item.id===CASE_ID)||sourceTask;$("#saveState").textContent="案件已正式結案並保存至 Supabase";toast("案件已結案存檔")}catch(error){$("#saveState").textContent="Supabase 結案失敗，案件仍維持原狀";render();toast(error.message||"案件結案同步失敗")}});
   $("#resetCase").addEventListener("click",async()=>{if(!isVp())return toast("只有副主席可以重設案件");if(!confirm("要重設這個案件嗎？目前的回饋、投票與流程紀錄會清除。"))return;$("#saveState").textContent="正在重設案件…";try{await window.FulianCaseStateStore.reset(CASE_ID);location.reload()}catch(error){$("#saveState").textContent="重設失敗";toast(error.message||"案件重設失敗")}});
   window.addEventListener("fulian:data-changed",event=>{
     if(event.detail?.source!=="supabase-case-state"||event.detail?.taskId!==CASE_ID)return;
@@ -862,6 +865,7 @@ async function init(){
     location.replace("case-board.html");
     return;
   }
+  if(management().recused){document.querySelector("main").hidden=true;alert("你是本案申請者，須迴避；請由本案主訪委員登入接續流程。");location.replace("case-board.html");return;}
   configureIdentity();
   populateSelects();
   restoreForm();

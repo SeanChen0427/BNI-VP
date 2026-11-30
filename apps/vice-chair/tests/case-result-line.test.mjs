@@ -53,7 +53,7 @@ test("Bot 發送路徑只允許通過、董顧確認與既有正式公告群，�
   const sendSection = edge.slice(sendStart, sendEnd);
 
   assert.match(edge, /body\.kind === "result-announcement"/);
-  assert.match(sendSection, /leadership\(context\)/);
+  assert.match(sendSection, /caseManagement\(access, context\)/);
   assert.match(sendSection, /workflow\.advisorStatus !== "confirmed"/);
   assert.match(sendSection, /snapshot\.result !== "approved"/);
   assert.match(sendSection, /投票不通過的案件不發布公告群/);

@@ -242,6 +242,24 @@
     return DECISION_WORKFLOW_TYPES.includes(task?.type);
   }
 
+  function decisionManagement(task, session, config = {}) {
+    const name = String(session?.name || "").trim();
+    const applicant = String(task?.member || "").trim();
+    const recused = requiresDecisionWorkflow(task) && Boolean(name) && name === applicant;
+    const delegated = requiresDecisionWorkflow(task)
+      && Boolean(name) && !recused && !task?.handoverPending
+      && session?.role === "committee"
+      && (config.committee || []).includes(name)
+      && Boolean(config.vpName) && applicant === config.vpName
+      && task?.lead === name;
+    return {
+      recused,
+      delegated,
+      canManage: !recused && !task?.handoverPending
+        && (["vp", "admin"].includes(session?.role) || delegated),
+    };
+  }
+
   function canDirectComplete(task) {
     return task?.type === "special";
   }
@@ -455,6 +473,7 @@
     renewalDocumentsReady,
     renewalPackRequired,
     stageSnapshot,
+    decisionManagement,
     recusedApplicant,
     eligibleMembers,
     decisionRoster,
