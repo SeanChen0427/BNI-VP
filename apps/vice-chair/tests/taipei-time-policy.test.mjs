@@ -38,11 +38,11 @@ test("使用台北日期工具的頁面都先載入共用日曆核心",async()=>
     "../terminal-form.html":"assets/js/renewal-form.js?v=3",
     "../monthly-meeting.html":"assets/js/monthly-meeting.js?v=20",
     "../attendance.html":"assets/js/attendance.js?v=13",
-    "../case-board.html":"assets/js/case-board.js?v=19",
+    "../case-board.html":"assets/js/case-board.js?v=20",
     "../new-member-form.html":"assets/js/new-member-form.js?v=12",
     "../industry-change-form.html":"assets/js/industry-change-form.js?v=10",
     "../departure-form.html":"assets/js/departure-form.js?v=7",
-    "../settings.html":"assets/js/settings.js?v=19",
+    "../settings.html":"assets/js/settings.js?v=20",
     "../midterm-form.html":"assets/js/midterm-form.js?v=12"
   };
   for(const [page,script] of Object.entries(pages)){

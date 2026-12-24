@@ -38,7 +38,7 @@
           <div class="case-create-fields">
             <label>案件類型<select id="createType">${Object.entries(types).map(([value, item]) => `<option value="${value}">${item.label}</option>`).join("")}</select></label>
             <label>排定日期與時間<input id="createDate" type="datetime-local" required></label>
-            <label id="createMemberField" hidden>申請者姓名<input id="createMember" autocomplete="off" placeholder="請輸入新申請者姓名"></label>
+            <label id="createMemberField" hidden>申請者姓名<input id="createMember" autocomplete="off" placeholder="請填 PALMS 登錄姓名，勿加英文名"></label>
             <div id="createExistingMemberField" class="member-picker"><label>搜尋會員<input id="createMemberSearch" type="search" autocomplete="off" placeholder="輸入姓名或專業類別" aria-controls="createExistingMember" aria-describedby="createMemberCount"></label><label>會員<select id="createExistingMember" aria-describedby="createMemberCount"></select></label><small id="createMemberCount" role="status" aria-live="polite"></small></div>
             <label id="createDepartureMemberField" hidden>離會訪談對象<select id="createDepartureMember"></select><small>可選現任會員或歷史離會會員；補訪不會恢復會員資格。</small></label>
             <label>專業類別<input id="createProfession" placeholder="新會員請手動填寫"></label>

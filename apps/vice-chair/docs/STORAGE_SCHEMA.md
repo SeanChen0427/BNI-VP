@@ -69,6 +69,7 @@
 - `case_vote_line_deliveries`：開票通知的正式會員委員會群發送稽核與防重送紀錄。
 - `case_result_line_deliveries`：新會員、續約與轉換專業別通過後的正式公告群發送稽核；只允許 `approved`，保存送出當下的案件欄位快照與雜湊，瀏覽器角色不可讀取。
 - `provisional_members`：已正式結案、但尚未由下一份半年 PALMS 唯一確認的新會員。只加入點名與 LINE 公告總人數；不供分析、續約、期中或關懷儀表板使用。升格與撤銷皆保留操作者及時間。
+- `new_member_identity_corrections`：新會員姓名／專業別的更正紀錄，保存更正前後內容、人工或 PALMS 來源、操作者與時間；瀏覽器角色不可讀取，已結案案件的原始列不改寫。
 - `departure_interview_preferences`：歷史離會會員的選擇性補訪設定，只記錄「可安排／不安排」及操作者；不得修改 `members.status`、`departed_on` 或 PALMS 對帳結果。
 - `tasks`／`task_assignments`／`task_private_details`：跨裝置工作排定、受派人與敏感備註；以 revision 做並行衝突保護，只經 Edge API 寫入。
 - `committee_handover_plans`／`committee_handover_members`／`committee_handover_events`：Admin 預排的年度換屆、生效日、下一屆完整名單與排定／修改／取消／執行稽核。排程生效前不更新 `committee_terms`；執行後前後任期均保留。

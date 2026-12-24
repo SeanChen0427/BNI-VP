@@ -11,6 +11,7 @@ import "../../../apps/vice-chair/core/accountability-email-domain.js";
 import "../../../apps/vice-chair/core/message-template-domain.js";
 import "../../../apps/vice-chair/core/annual-handover-domain.js";
 import { rawReportObjectPath } from "./storage-object-key.mjs";
+import { matchPendingToPalms } from "./palms-name-match.mjs";
 import { loadAttendanceHistory } from "./attendance-history.mjs";
 import { createTrainingCatalogApi } from "../_shared/training-catalog-sync.mjs";
 import { createRenewalFoundationsApi } from "./renewal-foundations.mjs";
@@ -1873,7 +1874,7 @@ async function monthlyDataApi(request: Request, url: URL, context: Context) {
   if (files.length > 8) throw new Error("每次最多上傳 8 份檔案");
   const requestedReportMonth = String(body.reportMonth || "").trim();
   const { monthly, half, annual, meetingMonth, effectiveOn, phase } = operationalReportWindows(requestedReportMonth);
-  const provisionalReconciliation = { promoted: [] as string[], blocked: [] as string[] };
+  const provisionalReconciliation = { promoted: [] as string[], blocked: [] as string[], unmatched: [] as string[] };
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index];
     const bytes = decodeBase64(String(file?.dataBase64 || ""));
@@ -1919,16 +1920,12 @@ async function monthlyDataApi(request: Request, url: URL, context: Context) {
       const reconciled = await reconcileProvisionalMembersWithPalms(parsed, imported.id, context);
       provisionalReconciliation.promoted.push(...reconciled.promoted);
       provisionalReconciliation.blocked.push(...reconciled.blocked);
+      provisionalReconciliation.unmatched.push(...reconciled.unmatched);
     }
   }
-  const promotedMessage = provisionalReconciliation.promoted.length
-    ? `；${provisionalReconciliation.promoted.join("、")} 已由 PALMS 唯一對帳並升格正式會員`
-    : "";
-  const blockedMessage = provisionalReconciliation.blocked.length
-    ? `；${provisionalReconciliation.blocked.join("、")} 暫不升格，請人工確認來源識別碼`
-    : "";
+  const reconciliationText = reconciliationMessage(provisionalReconciliation);
   return {
-    message: `資料已驗證並安全上傳至 Supabase Private Storage${promotedMessage}${blockedMessage}`,
+    message: `資料已驗證並安全上傳至 Supabase Private Storage${reconciliationText ? `；${reconciliationText}` : ""}`,
     provisionalReconciliation,
     status: await monthlyDataStatus(),
   };
@@ -2489,26 +2486,36 @@ function normalizedIdentityPart(value: unknown) {
 }
 
 async function newMemberRegistrationState() {
-  const [taskRows, stateRows, registrationRows, officialRows, peopleRows] = await Promise.all([
-    db(`tasks?source=eq.${TASK_SOURCE}&category=eq.new&status=eq.completed&select=id,source_reference,title,result_summary,completed_at&order=completed_at.desc`),
+  const [taskRows, stateRows, registrationRows, officialRows, peopleRows, correctionRows] = await Promise.all([
+    db(`tasks?source=eq.${TASK_SOURCE}&category=eq.new&select=id,source_reference,title,result_summary,status,due_at,completed_at,created_at,lead_person_id&order=created_at.desc`),
     db("task_case_states?select=task_id,workflow"),
     db("provisional_members?select=*&order=registered_at.desc"),
     db("members?status=eq.active&select=id,profession,people!inner(display_name)"),
     db("people?select=id,display_name"),
+    db("new_member_identity_corrections?select=*&order=id.desc"),
   ]);
+  const latestCorrection = new Map<string, any>();
+  for (const row of correctionRows || []) if (!latestCorrection.has(row.task_id)) latestCorrection.set(row.task_id, row);
+  const taskIdentity = (row: any) => {
+    const correction = row.status === "completed" ? latestCorrection.get(row.id) : null;
+    return {
+      name: String(correction?.corrected_name || row.title || "").trim(),
+      profession: String(correction ? correction.corrected_profession : parseTaskJson(row.result_summary).profession || "").trim(),
+    };
+  };
   const states = new Map((stateRows || []).map((row: any) => [row.task_id, row.workflow || {}]));
   const registeredTasks = new Set((registrationRows || [])
     .filter((row: any) => row.status !== "cancelled")
     .map((row: any) => row.source_task_id));
   const people = new Map((peopleRows || []).map((row: any) => [row.id, row.display_name]));
   const eligibleCases = (taskRows || [])
-    .filter((row: any) => Boolean(states.get(row.id)?.closed) && !registeredTasks.has(row.id))
+    .filter((row: any) => row.status === "completed" && Boolean(states.get(row.id)?.closed) && !registeredTasks.has(row.id))
     .map((row: any) => {
-      const meta = parseTaskJson(row.result_summary);
+      const identity = taskIdentity(row);
       return {
         taskId: row.source_reference,
-        name: String(row.title || "").replace(/\s+/g, ""),
-        profession: String(meta.profession || "").trim(),
+        name: identity.name.replace(/\s+/g, ""),
+        profession: identity.profession,
         completedAt: row.completed_at,
       };
     });
@@ -2525,8 +2532,38 @@ async function newMemberRegistrationState() {
     cancelledAt: row.cancelled_at,
   }));
   const pendingCount = registrations.filter((row: any) => row.status === "pending_palms").length;
+  const liveRegistrations = new Map((registrationRows || [])
+    .filter((row: any) => row.status !== "cancelled").map((row: any) => [row.source_task_id, row]));
+  const correctableCases = (taskRows || [])
+    .filter((row: any) => (liveRegistrations.get(row.id) as any)?.status !== "promoted")
+    .map((row: any) => {
+      const registration = liveRegistrations.get(row.id) as any;
+      const identity = registration
+        ? { name: registration.display_name, profession: registration.profession }
+        : taskIdentity(row);
+      return {
+        taskId: row.source_reference,
+        ...identity,
+        scope: registration ? "registration" : row.status === "completed" ? "closed_case" : "open_case",
+        lead: people.get(row.lead_person_id) || "",
+        dueAt: row.due_at,
+        wordSaved: Boolean((states.get(row.id) as any)?.wordSaved),
+      };
+    });
+  const corrections = (correctionRows || []).slice(0, 30).map((row: any) => ({
+    id: row.id,
+    source: row.source,
+    previousName: row.previous_name,
+    previousProfession: row.previous_profession,
+    name: row.corrected_name,
+    profession: row.corrected_profession,
+    correctedBy: people.get(row.corrected_by) || "",
+    correctedAt: row.corrected_at,
+  }));
   return {
     eligibleCases,
+    correctableCases,
+    corrections,
     registrations,
     officialCount: (officialRows || []).length,
     operationalCount: (officialRows || []).length + pendingCount,
@@ -2539,6 +2576,11 @@ async function newMemberRegistrationApi(request: Request, context: Context) {
   if (request.method === "GET") return newMemberRegistrationState();
   if (request.method !== "POST") throw Object.assign(new Error("不支援的操作"), { status: 405 });
   const body = await requestBody(request);
+  if (body.action === "correct") return correctNewMemberIdentity(body, context);
+  if (body.action === "reconcile") {
+    const message = await reconcileWithLatestPalms(context);
+    return { message, state: await newMemberRegistrationState() };
+  }
   if (body.action === "register") {
     const taskReference = String(body.taskId || "").trim();
     const profession = String(body.profession || "").trim().replace(/\s+/g, " ").slice(0, 200);
@@ -2551,7 +2593,8 @@ async function newMemberRegistrationApi(request: Request, context: Context) {
     if (!task) throw new Error("此新會員案件尚未完成正式確認，不能登錄");
     const stateRows = await db(`task_case_states?task_id=eq.${task.id}&select=workflow&limit=1`);
     if (!stateRows?.[0]?.workflow?.closed) throw new Error("此新會員案件尚未正式結案，不能登錄");
-    const name = String(task.title || "").normalize("NFKC").replace(/\s+/g, "").slice(0, 100);
+    const correctionRows = await db(`new_member_identity_corrections?task_id=eq.${task.id}&select=corrected_name&order=id.desc&limit=1`);
+    const name = String(correctionRows?.[0]?.corrected_name || task.title || "").normalize("NFKC").replace(/\s+/g, "").slice(0, 100);
     if (!name || normalizedIdentityPart(body.confirmName) !== normalizedIdentityPart(name)) {
       throw new Error("確認姓名不一致：請重新輸入完整姓名");
     }
@@ -2618,43 +2661,113 @@ async function reconcileProvisionalMembersWithPalms(parsed: any, importId: strin
     db("provisional_members?status=eq.pending_palms&select=id,display_name,profession"),
     db("members?status=eq.active&select=people!inner(display_name)"),
   ]);
-  const reportCounts = new Map<string, number>();
-  for (const member of parsed?.members || []) {
-    const key = normalizedIdentityPart(member.name);
-    reportCounts.set(key, (reportCounts.get(key) || 0) + 1);
-  }
-  const pendingCounts = new Map<string, number>();
-  for (const member of pendingRows || []) {
-    const key = normalizedIdentityPart(member.display_name);
-    pendingCounts.set(key, (pendingCounts.get(key) || 0) + 1);
-  }
-  const officialNames = new Set((officialRows || []).map((row: any) => normalizedIdentityPart(row.people?.display_name)));
+  const match = matchPendingToPalms(
+    pendingRows || [],
+    (parsed?.members || []).map((member: any) => member.name),
+    (officialRows || []).map((row: any) => row.people?.display_name),
+  );
   const promoted: string[] = [];
-  const blocked: string[] = [];
-  for (const member of pendingRows || []) {
-    const key = normalizedIdentityPart(member.display_name);
-    if (!reportCounts.has(key)) continue;
-    if (reportCounts.get(key) !== 1 || pendingCounts.get(key) !== 1 || officialNames.has(key)) {
-      blocked.push(`${member.display_name}（同名資料無法由 PALMS 唯一辨識）`);
-      continue;
-    }
+  const blocked: string[] = match.ambiguous.map(({ item }: any) => `${item.display_name}（同名資料無法由 PALMS 唯一辨識）`);
+  const unmatched: string[] = [
+    ...match.suggestions.map(({ item, candidates }: any) => `${item.display_name}（PALMS 可能是：${candidates.join("、")}）`),
+    ...match.missing.map(({ item }: any) => `${item.display_name}（這份 PALMS 找不到）`),
+  ];
+  for (const { item, palmsName } of match.matched) {
     try {
-      await db("rpc/edge_promote_provisional_member", {
+      await db("rpc/edge_promote_provisional_member_as_palms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          p_provisional_member_id: member.id,
+          p_provisional_member_id: item.id,
+          p_palms_name: palmsName,
           p_report_import_id: importId,
           p_actor: context.personId,
         }),
       });
-      promoted.push(member.display_name);
+      promoted.push(item.display_name === palmsName ? palmsName : `${item.display_name} → ${palmsName}`);
     } catch (error) {
-      console.error("provisional PALMS promotion", member.id, error);
-      blocked.push(`${member.display_name}（自動升格未完成，原登錄與點名紀錄保持不變）`);
+      console.error("provisional PALMS promotion", item.id, error);
+      blocked.push(`${item.display_name}（自動升格未完成，原登錄與點名紀錄保持不變）`);
     }
   }
-  return { promoted, blocked };
+  return { promoted, blocked, unmatched };
+}
+
+function reconciliationMessage(result: { promoted: string[]; blocked: string[]; unmatched: string[] }) {
+  return [
+    result.promoted.length ? `${result.promoted.join("、")} 已採用 PALMS 姓名並升格正式會員` : "",
+    result.blocked.length ? `${result.blocked.join("、")} 暫不升格，請人工確認` : "",
+    result.unmatched.length ? `${result.unmatched.join("、")} 尚未對上，請到「系統與個人設定 → 新會員登錄」更正為 PALMS 姓名` : "",
+  ].filter(Boolean).join("；");
+}
+
+async function reconcileWithLatestPalms(context: Context) {
+  const rows = await db("report_imports?report_type=eq.half_year_palms&select=*&order=period_end.desc,imported_at.desc&limit=20");
+  const latest = (rows || []).find((row: any) => row.metadata?.category === "halfYear");
+  if (!latest) return "目前沒有可比對的半年 PALMS，等下次上傳時自動比對";
+  const parsed = parsePalmsText(await downloadReport(latest), latest.storage_path);
+  const result = await reconcileProvisionalMembersWithPalms(parsed, latest.id, context);
+  return `已比對 ${latest.period_start} 至 ${latest.period_end} 的 PALMS；${reconciliationMessage(result) || "沒有待對帳的新會員"}`;
+}
+
+async function correctNewMemberIdentity(body: any, context: Context) {
+  const reference = String(body.taskId || "").trim();
+  const name = String(body.name || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+  const profession = String(body.profession || "").trim().replace(/\s+/g, " ");
+  if (!reference) throw new Error("請選擇要更正的新會員案件");
+  if (!name || name.length > 100) throw new Error("姓名必須填寫，且不可超過 100 字");
+  if (profession.length > 200) throw new Error("專業別不可超過 200 字");
+  const [taskRows, officialRows, departedRows] = await Promise.all([
+    db(`tasks?source=eq.${TASK_SOURCE}&source_reference=eq.${encodeURIComponent(reference)}&category=eq.new&select=id&limit=1`),
+    db("members?status=eq.active&select=profession,people!inner(display_name)"),
+    db("people?status=eq.departed&select=display_name"),
+  ]);
+  const task = taskRows?.[0];
+  if (!task) throw new Error("找不到這筆新會員案件，請重新整理");
+  if ((departedRows || []).some((row: any) => normalizedIdentityPart(row.display_name) === normalizedIdentityPart(name))) {
+    throw Object.assign(new Error("此姓名已在離會名單，不能更正為離會會員"), { status: 409 });
+  }
+  if ((officialRows || []).some((row: any) => normalizedIdentityPart(row.people?.display_name) === normalizedIdentityPart(name)
+    && normalizedIdentityPart(row.profession) === normalizedIdentityPart(profession))) {
+    throw Object.assign(new Error("相同姓名與專業別已是正式會員，請確認是否選錯人"), { status: 409 });
+  }
+  let scope = "";
+  try {
+    scope = await db("rpc/edge_correct_new_member_identity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_task_id: task.id,
+        p_name: name,
+        p_profession: profession,
+        p_expected_name: String(body.expectedName || ""),
+        p_expected_profession: String(body.expectedProfession || ""),
+        p_actor: context.personId,
+      }),
+    });
+  } catch (error) {
+    const detail = String((error as any)?.message || "");
+    const known: Record<string, string> = {
+      IDENTITY_FOLLOWS_PALMS: "此會員已由 PALMS 對帳成為正式會員，姓名以 PALMS 為準，不能手動更正",
+      IDENTITY_CONFLICT: "資料已在其他裝置更新，請重新整理後再更正",
+      IDENTITY_UNCHANGED: "姓名與專業別都沒有變更",
+      IDENTITY_INVALID: "姓名或專業別格式不正確；已登錄的新會員必須有專業別",
+      provisional_members_unique_pending_identity: "相同姓名與專業別的新會員已在待對帳名單",
+    };
+    const code = Object.keys(known).find(key => detail.includes(key));
+    if (code) throw Object.assign(new Error(known[code]), { status: 409 });
+    throw error;
+  }
+  let palms = "";
+  if (scope === "registration") {
+    try {
+      palms = `；${await reconcileWithLatestPalms(context)}`;
+    } catch (error) {
+      console.error("PALMS recheck after correction", error);
+      palms = "；更正已保存，但重新比對 PALMS 未完成，可稍後再按一次比對";
+    }
+  }
+  return { message: `已更正為 ${name}${profession ? `｜${profession}` : ""}${palms}`, state: await newMemberRegistrationState() };
 }
 
 async function memberDepartureState() {

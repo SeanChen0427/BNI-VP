@@ -92,8 +92,18 @@
         <p class="guide-footnote">API Key 等同密碼。不要貼到 LINE 群組、Google 文件、GitHub、截圖或交接文件；疑似外洩時請立即至原平台撤銷並重建。</p>
       </section>
       <section class="card" id="newMemberRegistrationCard" hidden>
-        <div class="section-title"><span>07</span><div><h2>新會員登錄</h2><p>只有副主席與 Admin 可以操作；案件正式結案後才可加入點名</p></div></div>
+        <div class="section-title"><span>07</span><div><h2>新會員登錄與資料更正</h2><p>只有副主席與 Admin 可以操作；案件正式結案後才可加入點名</p></div></div>
         <div class="new-member-counts"><article><strong id="officialMemberCount">—</strong><span>正式會員</span></article><article><strong id="pendingMemberCount">—</strong><span>待 PALMS 新會員</span></article><article><strong id="operationalMemberCount">—</strong><span>目前點名總人數</span></article></div>
+        <div class="departure-history-head" id="identityCorrection"><div><b>更正姓名／專業別</b><span>建案後隨時可改；PALMS 對帳成為正式會員後，姓名以 PALMS 為準</span></div></div>
+        <div class="new-member-registration-form">
+          <label>新會員案件<select id="correctionCase"><option value="">正在載入…</option></select></label>
+          <label>正確姓名（請與 PALMS 登錄姓名相同）<input id="correctionName" maxlength="100" autocomplete="off"></label>
+          <label>專業別<input id="correctionProfession" maxlength="200" autocomplete="off"></label>
+        </div>
+        <div class="new-member-case-note" id="correctionNote">選擇案件後，直接修改姓名或專業別。</div>
+        <div class="new-member-registration-actions"><button type="button" id="saveCorrection" disabled>儲存更正</button><button type="button" id="recheckPalms">重新比對最新 PALMS</button><span id="correctionStatus" role="status"></span></div>
+        <div class="new-member-registration-list" id="correctionList"></div>
+        <div class="departure-history-head"><div><b>加入點名名單</b><span>案件結案後才可登錄</span></div></div>
         <div class="new-member-registration-form">
           <label>已完成新會員案件<select id="newMemberCase"><option value="">正在載入…</option></select></label>
           <label>姓名<input id="newMemberRegistrationName" readonly placeholder="選擇案件後自動帶入"></label>
@@ -101,7 +111,7 @@
           <label>入會確認日<input id="newMemberJoinedOn" type="date"></label>
           <label>防呆確認：重新輸入完整姓名<input id="newMemberConfirmName" autocomplete="off" placeholder="再輸入一次會員姓名"></label>
         </div>
-        <div class="new-member-case-note" id="newMemberRegistrationNote"><b>資料來源分工：</b>登錄後立即加入每週點名與 LINE 公告人數；不會進入續約、期中關懷、會員儀表板或正式分析。下一份半年 PALMS 能唯一對上姓名時，才升格正式會員；同名時系統不會猜測。</div>
+        <div class="new-member-case-note" id="newMemberRegistrationNote"><b>資料來源分工：</b>登錄後立即加入每週點名與 LINE 公告人數；不會進入續約、期中關懷、會員儀表板或正式分析。下一份半年 PALMS 唯一對上時升格正式會員並採用 PALMS 姓名（只多打英文名也會自動合併）；同名或錯字時系統不會猜測。</div>
         <div class="new-member-registration-actions"><button type="button" id="registerNewMember" disabled>加入點名名單</button><span id="newMemberRegistrationStatus"></span></div>
         <div class="departure-history-head"><div><b>新會員登錄紀錄</b><span>待 PALMS、已升格與已撤銷皆保留稽核</span></div></div>
         <div class="new-member-registration-list" id="newMemberRegistrationList"></div>
@@ -162,6 +172,6 @@
       </section>
     </div>
   </main>
-  <div id="toast"></div><script src="services/test-data-reset.js?v=1"></script><script src="assets/js/settings.js?v=19"></script><script src="assets/js/annual-handover.js?v=1"></script><script src="assets/js/ai-api-settings.js?v=1"></script><script src="assets/js/release-notes.js?v=1.10.4"></script><script src="assets/js/workspace-nav.js?v=26"></script>
+  <div id="toast"></div><script src="services/test-data-reset.js?v=1"></script><script src="assets/js/settings.js?v=20"></script><script src="assets/js/annual-handover.js?v=1"></script><script src="assets/js/ai-api-settings.js?v=1"></script><script src="assets/js/release-notes.js?v=1.10.5"></script><script src="assets/js/workspace-nav.js?v=27"></script>
 </body>
 </html>

@@ -69,7 +69,7 @@
       ]
     }),
     "page:case-board":page({
-      key:"case-board",
+      key:"case-board",version:"1.0.2",
       name:"進行中案件",
       title:"從階段找到每件案件的下一步",
       vp:"這裡是五種訪談案件的集中入口，可建立案件、依階段篩選、搜尋會員並進入正確的後續動作。",
@@ -81,6 +81,7 @@
         s("search","篩選與搜尋",'[data-guide-id="cases.search"]',"搜尋會員或專業別","完整搜尋欄位會保留功能名稱與輸入區；輸入姓名、類型或專業別縮小清單，清除文字即可恢復目前階段的全部案件。"),
         s("cards","案件清單","#caseList","案件卡與下一步","每張卡片整理類型、階段、負責人、時程與下一個可執行動作；點選後才會進入案件。"),
         s("committee-actions","案件清單","#caseList","只顯示可執行的動作","委員會看到訪談、回饋、投票或查看進度；結案、刪除與董顧確認不會出現在委員版。",{roles:COMMITTEE,fact:note("權限","畫面和導覽同時依角色過濾。")}),
+        s("correct-identity","案件清單","#caseList","更正新會員姓名／專業別","新會員打錯姓名或專業別時，按案件上的「更正資料」，會前往設定頁並選好該案件，不需要刪除重建。",{roles:VP,fact:note("保留紀錄","原本的訪談、回饋與投票都會保留。")}),
         s("delete","高影響操作","#caseList","刪除錯誤建立的案件","副主席在條件允許時可刪除，並有二次確認；確認後會連同草稿、回饋、投票與附件移除且無法復原。",{roles:VP,fact:note("注意","只有明確誤建的案件才應刪除。")})
       ]
     }),
@@ -402,7 +403,7 @@
     }),
 
     "page:settings":page({
-      key:"settings",version:"1.0.2",
+      key:"settings",version:"1.0.3",
       name:"系統與個人 AI 設定",
       title:"分清全員資訊、個人設定與副主席管理",
       vp:"副主席可查看名單、綁定個人 AI、處理新會員與離會、管理 LINE 群並閱讀更新；Admin 工具不納入導覽。",
@@ -417,7 +418,8 @@
         s("ai-remove","個人 AI",'[data-guide-id="settings.provider-grid"]',"移除任一平台綁定","在對應平台卡片使用移除綁定，只會停用該平台的 Key，不影響其他平台或業務資料。"),
         s("ai-save","個人 AI","#saveAiSettings","儲存我的 AI 設定","按下後才將新 Key 送到後端加密保存，且只更新目前姓名。",{fact:note("資料影響","導覽不讀取或測試真實金鑰。")}),
         s("ai-guide","個人 AI",".ai-guide-card","官方 API Key 申請教學","展開三家步驟並前往官方頁面；網頁訂閱與 API 額度通常分開。"),
-        s("new-member","副主席管理","#newMemberRegistrationCard","加入正式點名名單","只選已核准結案案件，核對姓名、專業、日期及確認姓名後寫入正式名單。",{roles:VP,fact:note("正式名單","只處理已核准的新會員。")}),
+        s("identity-correction","副主席管理","#identityCorrection","更正新會員姓名／專業別","選擇新會員案件後直接修改，姓名請與 PALMS 登錄姓名相同，不要自行加英文名。儲存後會留下更正紀錄。",{roles:VP,fact:note("以 PALMS 為準","半年 PALMS 唯一對上後會自動採用 PALMS 姓名並合併；成為正式會員後不能手動改名。")}),
+        s("new-member","副主席管理","#newMemberRegistrationCard","加入點名名單","只選已核准結案案件，核對姓名、專業、日期及確認姓名後加入點名；下一份半年 PALMS 對上後才成為正式會員。",{roles:VP,fact:note("正式名單","只處理已核准的新會員。")}),
         s("departure","副主席管理","#departureCard","正式登記離會","核對會員、日期、備註和確認姓名；完成後會同步主檔及分析排除。",{roles:VP,fact:note("高影響","先完成訪談及必要行政確認。")}),
         s("departure-history","副主席管理","#toggleDepartureHistory","查看離會歷史","只展開完整紀錄，不會恢復會員或改變分析。",{roles:VP}),
         s("line","副主席管理","#lineBotGroups","LINE Bot 與目的群","核對兩個 Bot 以及出席、委員會、三長與交流群用途所對應的群組。",{roles:VP}),

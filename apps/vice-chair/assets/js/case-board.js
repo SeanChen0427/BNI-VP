@@ -229,6 +229,7 @@
         ${decisionAction}
         ${archiveAction}
         ${handoverAction}
+        ${canDelete && task.type === "new" && stage !== "closed" ? `<a href="settings.html?correct=${encodeURIComponent(task.id)}">更正資料</a>` : ""}
         ${canDelete && stage !== "closed" ? `<button type="button" data-delete="${esc(task.id)}">刪除</button>` : ""}
       </div>
     </article>`;

@@ -104,7 +104,7 @@ function initTestDataReset(){
   loadTestDataSummary();
 }
 const canManageNewMembers=["admin","vp"].includes(session.role);
-let newMemberRegistrationState={eligibleCases:[],registrations:[],officialCount:0,pendingCount:0,operationalCount:0};
+let newMemberRegistrationState={eligibleCases:[],correctableCases:[],corrections:[],registrations:[],officialCount:0,pendingCount:0,operationalCount:0};
 function newMemberIdentity(){return`${session.role}:${session.name}`}
 async function newMemberRegistrationApi(method="GET",payload=null){
   const options={method,headers:{"content-type":"application/json"},cache:"no-store"};
@@ -124,9 +124,60 @@ function refreshNewMemberRegistrationForm(){
   const sameName=(newMemberRegistrationState.registrations||[]).filter(item=>item.status==="pending_palms"&&item.name===selected?.name);
   $("#newMemberRegistrationNote").innerHTML=sameName.length
     ?`<b>同名提醒：</b>目前另有 ${sameName.map(item=>escapeHtml(item.profession)).join("、")} 的同名待確認會員。本次不同專業別可登錄，但 PALMS 沒有專業別，下一次對帳將停止自動升格並要求人工確認，絕不猜測。`
-    :`<b>資料來源分工：</b>登錄後立即加入每週點名與 LINE 公告人數；不會進入續約、期中關懷、會員儀表板或正式分析。下一份半年 PALMS 能唯一對上姓名時，才升格正式會員；同名時系統不會猜測。`;
+    :`<b>資料來源分工：</b>登錄後立即加入每週點名與 LINE 公告人數；不會進入續約、期中關懷、會員儀表板或正式分析。下一份半年 PALMS 唯一對上時升格正式會員並採用 PALMS 姓名（只多打英文名也會自動合併）；同名或錯字時系統不會猜測。`;
+}
+function selectedCorrectionCase(){return(newMemberRegistrationState.correctableCases||[]).find(item=>item.taskId===$("#correctionCase").value)||null}
+function correctionCaseLabel(item){
+  const scope={open_case:"進行中",closed_case:"已結案",registration:"待 PALMS"}[item.scope]||"";
+  return[item.name,item.profession||"專業別待補",item.dueAt?taipeiTime(new Date(item.dueAt)):"",item.lead,scope].filter(Boolean).join("・");
+}
+function refreshCorrectionForm(){
+  const selected=selectedCorrectionCase(),name=$("#correctionName").value.trim().replace(/\s+/g," "),profession=$("#correctionProfession").value.trim().replace(/\s+/g," ");
+  const changed=Boolean(selected&&name&&(name!==selected.name||profession!==selected.profession));
+  $("#correctionName").disabled=$("#correctionProfession").disabled=!selected;
+  $("#saveCorrection").disabled=!changed||(selected.scope==="registration"&&!profession);
+  const notes=[];
+  if(!selected)notes.push("選擇案件後，直接修改姓名或專業別。");
+  if(changed)notes.push(`<b>更正內容：</b>${escapeHtml(selected.name)}｜${escapeHtml(selected.profession||"未填")} → ${escapeHtml(name)}｜${escapeHtml(profession||"未填")}`);
+  if(selected&&/[A-Za-z]/.test(name))notes.push("<b>姓名含英文：</b>請確認 PALMS 是否也這樣登錄。");
+  if(selected?.wordSaved)notes.push("已產生的 Word 與已發出的 LINE 通知不會跟著改變，需要時請重新產生。");
+  if(selected&&!notes.length)notes.push("目前內容尚未變更。");
+  $("#correctionNote").innerHTML=notes.join("<br>");
+}
+function selectCorrectionCase(taskId){
+  $("#correctionCase").value=taskId;
+  const selected=selectedCorrectionCase();
+  if(!selected)$("#correctionCase").value="";
+  $("#correctionName").value=selected?.name||"";$("#correctionProfession").value=selected?.profession||"";
+  refreshCorrectionForm();
+}
+function renderCorrections(){
+  const state=newMemberRegistrationState,current=$("#correctionCase").value;
+  $("#correctionCase").innerHTML=`<option value="">請選擇新會員案件</option>${(state.correctableCases||[]).map(item=>`<option value="${escapeHtml(item.taskId)}">${escapeHtml(correctionCaseLabel(item))}</option>`).join("")}`;
+  $("#correctionList").innerHTML=(state.corrections||[]).map(item=>`<article><b>${escapeHtml(item.previousName)} → ${escapeHtml(item.name)}</b><span>${escapeHtml(item.previousProfession||"未填")} → ${escapeHtml(item.profession||"未填")}</span><span>${escapeHtml(item.correctedBy)}・${escapeHtml(taipeiTime(new Date(item.correctedAt)))}</span><em>${item.source==="palms"?"PALMS 自動採用":"人工更正"}</em></article>`).join("");
+  selectCorrectionCase(current);
+}
+async function saveIdentityCorrection(){
+  const selected=selectedCorrectionCase();if(!selected)return;
+  const name=$("#correctionName").value.trim(),profession=$("#correctionProfession").value.trim();
+  if(!confirm(`確定更正？\n\n原本：${selected.name}｜${selected.profession||"未填"}\n更正：${name}｜${profession||"未填"}`))return;
+  $("#saveCorrection").disabled=true;$("#correctionStatus").textContent="更正中…";
+  try{
+    const data=await newMemberRegistrationApi("POST",{action:"correct",taskId:selected.taskId,name,profession,expectedName:selected.name,expectedProfession:selected.profession});
+    newMemberRegistrationState=data.state;renderNewMemberRegistrationState();
+    $("#correctionStatus").textContent=data.message;toast("資料已更正");
+  }catch(error){$("#correctionStatus").textContent=error.message;toast("更正失敗");refreshCorrectionForm()}
+}
+async function recheckPalms(){
+  const button=$("#recheckPalms");button.disabled=true;$("#correctionStatus").textContent="正在比對最新 PALMS…";
+  try{
+    const data=await newMemberRegistrationApi("POST",{action:"reconcile"});
+    newMemberRegistrationState=data.state;renderNewMemberRegistrationState();$("#correctionStatus").textContent=data.message;
+  }catch(error){$("#correctionStatus").textContent=error.message}
+  button.disabled=false;
 }
 function renderNewMemberRegistrationState(){
+  renderCorrections();
   const state=newMemberRegistrationState;
   $("#officialMemberCount").textContent=state.officialCount;
   $("#pendingMemberCount").textContent=state.pendingCount;
@@ -144,6 +195,8 @@ async function loadNewMemberRegistrationState(){
   try{
     newMemberRegistrationState=await newMemberRegistrationApi();
     renderNewMemberRegistrationState();
+    const requested=new URLSearchParams(location.search).get("correct");
+    if(requested){selectCorrectionCase(requested);$("#identityCorrection").scrollIntoView({block:"start"})}
     $("#newMemberRegistrationStatus").textContent=newMemberRegistrationState.eligibleCases.length?"請選擇已完成案件":"目前沒有待登錄的已結案新會員案件";
   }catch(error){$("#newMemberRegistrationStatus").textContent=`載入失敗：${error.message}`}
 }
@@ -179,6 +232,9 @@ function initNewMemberRegistration(){
   $("#newMemberCase").onchange=()=>{$("#newMemberConfirmName").value="";refreshNewMemberRegistrationForm()};
   ["newMemberProfession","newMemberJoinedOn","newMemberConfirmName"].forEach(id=>$("#"+id).addEventListener("input",refreshNewMemberRegistrationForm));
   $("#registerNewMember").onclick=registerNewMemberFlow;
+  $("#correctionCase").onchange=event=>{$("#correctionStatus").textContent="";selectCorrectionCase(event.target.value)};
+  ["correctionName","correctionProfession"].forEach(id=>$("#"+id).addEventListener("input",refreshCorrectionForm));
+  $("#saveCorrection").onclick=saveIdentityCorrection;$("#recheckPalms").onclick=recheckPalms;
   loadNewMemberRegistrationState();
 }
 const canManageDeparture=["admin","vp"].includes(session.role);
