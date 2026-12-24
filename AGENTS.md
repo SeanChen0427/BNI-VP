@@ -48,7 +48,7 @@
 1. 快照存放 `apps/vice-chair/backups/pre-v<版本>-<日期>/`（不進 Git、權限僅限本人），包含：正式資料表與結構、將部署的 Edge Function 現行原碼、GitHub `main` 的 commit 與原碼。會動到附件時，另備份 Storage 檔案。
 2. 核對筆數與檢查碼，並在隔離資料庫演練還原；結構變更須附已測試的 rollback SQL，放在 `supabase/manual-deployments/`。
 3. 上線前確認正式環境與快照一致；上線後發現重大異常，先回復前端與後端，再回復資料庫結構。整批覆蓋正式資料會洗掉快照後的新紀錄，必須先取得 Sean 同意。
-4. 不可在本專案目錄直接執行 `supabase functions download`，它會覆蓋本機原碼。
+4. 不可在本專案目錄或其任何子目錄（含 `backups/`）執行 `supabase functions download`，CLI 會往上層找到專案並覆蓋本機原碼；請用 API 讀取原碼，或在專案外的暫存目錄執行。
 
 ## 固定驗證
 
