@@ -29,7 +29,7 @@ const catalog=guideContext.window.FulianOnboardingGuides;
 
 test("首頁載入共用領域、角色教學、專屬樣式與導覽引擎",()=>{
   assert.match(index,/core\/onboarding-domain\.js\?v=3/);
-  assert.match(index,/assets\/js\/onboarding-guides\.js\?v=8/);
+  assert.match(index,/assets\/js\/onboarding-guides\.js\?v=9/);
   assert.match(index,/assets\/js\/onboarding\.js\?v=11/);
   assert.match(index,/assets\/css\/onboarding\.css\?v=9/);
   assert.match(index,/data-guide-page="page:index"/);
@@ -58,7 +58,7 @@ test("副主席與委員取得不同步驟，Admin 沒有任何版本",()=>{
 });
 
 test("完整導覽目錄具備固定版本、逐步文案與不重複識別",()=>{
-  const expected={vp:{guides:27,steps:329},committee:{guides:21,steps:219},public:{guides:2,steps:14}};
+  const expected={vp:{guides:28,steps:335},committee:{guides:22,steps:224},public:{guides:2,steps:14}};
   Object.entries(expected).forEach(([role,count])=>{
     const guides=catalog.listGuides(role);
     assert.equal(guides.length,count.guides,role+" 導覽數量不完整");
@@ -85,12 +85,12 @@ test("每個桌面導覽目標都有穩定 data-guide-id",()=>{
 test("所有登入後工作頁都有頁面導覽，並由共用選單載入同一套引擎",()=>{
   const workspacePages=[
     "accountability-emails","analysis-review","attendance","case-archive","case-board","case-workflow",
-    "departure-form","industry-change-form","member-care","message-templates","midterm-form","midterm-assessment","monthly-meeting",
+    "departure-form","industry-change-form","member-care","month-end","message-templates","midterm-form","midterm-assessment","monthly-meeting",
     "new-member-form","partners","renewal-foundations","renewal-assessment","routine-reminders","settings","system-updates","terminal-form","useful-links","training-catalog"
   ];
   workspacePages.forEach(name=>{
     const html=read(name+".html");
-    assert.match(html,/assets\/js\/workspace-nav\.js\?v=27/,name+" 未載入最新版共用選單");
+    assert.match(html,/assets\/js\/workspace-nav\.js\?v=28/,name+" 未載入最新版共用選單");
     assert.ok(catalog.getGuide("page:"+name,"vp")||catalog.getGuide("page:"+name,"committee"),name+" 缺少頁面導覽");
   });
   assert.match(workspaceNav,/onboarding-page-guides\.js/);
@@ -115,7 +115,7 @@ test("副主席與會員委員頁面內容依權限分流",()=>{
 
 test("課程介面導覽與制度課程內容保持分離",()=>{
   assert.match(course,/data-guide-page="page:course"/);
-  assert.match(course,/onboarding-page-guides\.js\?v=21/);
+  assert.match(course,/onboarding-page-guides\.js\?v=22/);
   const guide=catalog.getGuide("page:course","vp");
   assert.ok(guide.steps.some(step=>step.id==="nav"));
   assert.ok(guide.steps.some(step=>step.id==="map"));
@@ -378,6 +378,6 @@ test("地基教學涵蓋首頁入口、逐期追蹤及副主席修正，委員�
 
 // Returning browsers must also refresh dynamically injected page guides.
 test("動態導覽使用與課程相同的目前快取版本",()=>{
- assert.match(workspaceNav,/src==="assets\/js\/onboarding-page-guides.js"\?21:17/);
+ assert.match(workspaceNav,/src==="assets\/js\/onboarding-page-guides.js"\?22:18/);
  for(const name of ['midterm-form','midterm-assessment'])assert.match(read(name+'.html'),/midterm-form.js\?v=12/);
 });

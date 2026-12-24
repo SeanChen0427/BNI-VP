@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#991b1f">
+  <title>月底紅綠燈提醒｜富聯分會</title>
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/images/fulian-favicon.png">
+  <link rel="apple-touch-icon" href="assets/images/fulian-favicon.png">
+  <script src="assets/js/supabase-config.js?v=1"></script>
+  <script src="assets/js/auth.js?v=8"></script>
+  <script src="assets/js/supabase-data.js?v=4"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/member-care.css?v=3">
+  <link rel="stylesheet" href="assets/css/month-end.css?v=1">
+  <link rel="stylesheet" href="assets/css/workspace-nav.css?v=7">
+</head>
+<body>
+  <header class="topbar"><a class="back" href="index.html">← 返回工作總覽</a><div class="identity"><span data-auth-name>使用者</span><b data-auth-role>職務</b><button type="button" onclick="FulianAuth.logout()">登出</button></div></header>
+  <main>
+    <section class="hero month-end-hero"><div><span class="eyebrow">MONTH-END REMINDER</span><h1>月底紅綠燈提醒</h1><p>最後一次例會前，看每位會員距離綠燈還差多少，提早提醒夥伴。</p></div></section>
+    <section class="traffic-panel month-end" id="monthEnd" data-guide-id="care.month-end" aria-labelledby="monthEndTitle">
+      <div class="month-end-head"><div><small>REMINDER LIST</small><h2 id="monthEndTitle">本月提醒名單</h2></div><div class="month-end-actions"><button type="button" class="primary" id="monthEndUpload" hidden>匯入本月 PALMS</button><button type="button" id="monthEndCopy" disabled>複製提醒名單</button><input type="file" id="monthEndFile" accept=".xls" aria-label="選擇本月 PALMS" hidden></div></div>
+      <p class="section-note" id="monthEndStatus" role="status">正在讀取月底提醒…</p>
+      <div id="monthEndResults"></div>
+      <div id="monthEndManual" hidden><textarea id="monthEndText" readonly aria-label="LINE 提醒文字"></textarea></div>
+    </section>
+  </main>
+  <script src="core/month-end-domain.js?v=1"></script>
+  <script src="assets/js/month-end.js?v=1"></script>
+  <script src="assets/js/workspace-nav.js?v=28"></script>
+</body></html>

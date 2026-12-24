@@ -1,0 +1,14 @@
+.month-end-hero{min-height:0}
+.month-end-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.month-end-head small{font-weight:800;color:var(--red);letter-spacing:.13em}
+.month-end-head h2{margin:2px 0;font-size:24px}
+.month-end-actions{display:flex;gap:8px;flex-wrap:wrap}
+.month-end button{border:1px solid #d9a8aa;border-radius:10px;background:#fff;color:var(--red);padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.month-end button.primary{background:var(--red);border-color:var(--red);color:#fff}
+.month-end button:disabled{opacity:.5;cursor:default}
+.month-end [hidden]{display:none}
+.month-end-group{margin-top:14px}
+.month-end-group summary{cursor:pointer;font-weight:700}
+.month-end td small{display:block;margin-top:3px;color:var(--muted)}
+.month-end textarea{width:100%;min-height:220px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;line-height:1.7}
+@media(max-width:640px){.month-end table{min-width:0}.month-end thead{display:none}.month-end tr{display:grid;grid-template-columns:1fr auto;padding:10px 0;border-bottom:1px solid var(--line)}.month-end td{border:0;padding:4px 12px}.month-end td:nth-child(3){grid-column:1}}

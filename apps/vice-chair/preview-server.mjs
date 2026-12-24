@@ -9,6 +9,7 @@ import {buildBniAnalysisSnapshot,parsePalmsReport} from "./bni-bridge.mjs";
 import {analysisDraftApi,analysisSnapshotsApi} from "./services/analysis-draft.mjs";
 import {memberDepartureApi} from "./services/member-departure.mjs";
 import {localMonthlyAwards} from "./services/local-monthly-awards.mjs";
+import {localMonthEnd} from "./services/local-month-end.mjs";
 import {createPartnerReportsApi} from "./services/partner-reports.mjs";
 import {createInterviewTemplateApi} from "./services/interview-template-api.mjs";
 import {localMemberInteractions} from "./services/local-member-interactions.mjs";
@@ -364,6 +365,12 @@ const server=http.createServer(async(req,res)=>{
     const identity=url.searchParams.get("identity")||"";
     try{return json(res,200,await localMonthlyAwards(req,url,{role:validIdentity(identity)?identityRole(identity):""},bniRoot()))}
     catch(error){return json(res,error.status||500,{message:error.message})}
+  }
+  if(url.pathname==="/api/month-end"){
+    try{
+      const body=req.method==="POST"?await largeRequestBody(req):null,identity=body?.identity||url.searchParams.get("identity")||"";
+      return json(res,200,await localMonthEnd(req,url,{role:validIdentity(identity)?identityRole(identity):""},bniRoot(),body));
+    }catch(error){return json(res,error.status||500,{message:error.message})}
   }
   if(url.pathname==="/api/partner-reports"){
     const identity=url.searchParams.get("identity")||"";

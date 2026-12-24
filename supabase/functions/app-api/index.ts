@@ -19,6 +19,7 @@ import { createFoundationMeasurements } from "./foundation-measurements.mjs";
 import { createRenewalDocumentSaver, renewalWorkflow, renewalStorageObjects, canReadRenewalAssessment, renewalFingerprintSource, DOCUMENT_KINDS } from "../../../apps/vice-chair/services/renewal-documents.mjs";
 import { createInterviewTemplateApi } from "../../../apps/vice-chair/services/interview-template-api.mjs";
 import { createMonthlyAwardsApi } from "../../../apps/vice-chair/services/monthly-awards.mjs";
+import { createMonthEndApi } from "../../../apps/vice-chair/services/month-end.mjs";
 import { createPartnerReportsApi } from "../../../apps/vice-chair/services/partner-reports.mjs";
 import { createMemberInteractionsApi } from "../../../apps/vice-chair/services/member-interactions.mjs";
 import {
@@ -307,6 +308,37 @@ const monthlyAwardsApi = createMonthlyAwardsApi({
   getRoster: async () => {
     const rows = await db("members?status=eq.active&people.status=eq.active&select=people!inner(display_name,status)");
     return rows.map((row: any) => row.people.display_name);
+  },
+});
+
+// 月底提醒匯入以 report_type=other、category=monthEnd 保存，不會被當成正式單月或半年報表。
+const monthEndApi = createMonthEndApi({
+  today: () => taipeiDay(),
+  getImports: reportImports,
+  downloadReport: async (row: any) => {
+    const response = await serviceFetch(`/storage/v1/object/authenticated/${row.storage_bucket}/${row.storage_path}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+  getRoster: async () => {
+    const rows = await db("members?status=eq.active&people.status=eq.active&select=people!inner(display_name,status)");
+    return rows.map((row: any) => row.people.display_name);
+  },
+  getNewMembers: async () => {
+    const rows = await db("provisional_members?status=eq.pending_palms&select=display_name");
+    return rows.map((row: any) => row.display_name);
+  },
+  saveUpload: async ({ bytes, sha256: contentHash, period, month, asOf, filename, context }: any) => {
+    const storagePath = rawReportObjectPath({ month, type: "monthEnd", index: 0, createdAt: Date.now(), sha256: contentHash });
+    await uploadRawFile(bytes, storagePath);
+    return insertReportImport({
+      report_type: "other",
+      period_start: period.start,
+      period_end: period.end,
+      storage_path: storagePath,
+      sha256: contentHash,
+      imported_by: context.personId,
+      metadata: { category: "monthEnd", originalFilename: filename, uploadedBy: context.identity, reportMonth: month, asOf },
+    });
   },
 });
 
@@ -6425,6 +6457,7 @@ Deno.serve(async (request) => {
     const context = await authenticate(request, identity);
     let result;
     if (path === "/api/monthly-awards") result = await monthlyAwardsApi(request, url, context);
+    else if (path === "/api/month-end") result = await monthEndApi(request, url, context, request.method === "POST" ? await requestBody(request) : undefined);
     else if (path === "/api/partner-reports") result = await partnerReportsApi(request, url, context);
     else if (path === "/api/member-interactions") result = await memberInteractionsApi(request, url, context);
     else if (path === "/api/monthly-data") result = await monthlyDataApi(request, url, context);

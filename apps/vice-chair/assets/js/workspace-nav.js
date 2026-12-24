@@ -24,7 +24,15 @@
         ["案", "會員案件", "case-board.html"],
         ["基", "續約地基追蹤", "renewal-foundations.html"],
         ["檔", "結案資料", "case-board.html#closed", "vp"],
-        ["關", "會員關懷儀表板", "member-care.html"],
+        {
+          key: "member-care",
+          icon: "關",
+          label: "會員關懷",
+          children: [
+            ["表", "會員關懷表單", "member-care.html"],
+            ["燈", "月底紅綠燈提醒", "month-end.html"],
+          ],
+        },
         ["析", "月度分析審閱", "analysis-review.html", "vp"],
         ["會", "會員委員會月會", "monthly-meeting.html"],
         ["勤", "點名與出席", "attendance.html"],
@@ -172,7 +180,7 @@
     if(document.querySelector(`script[src^="${src}"]`))return Promise.resolve();
     return new Promise((resolve,reject)=>{
       const script=document.createElement("script");
-      script.src=`${src}?v=${src==="assets/js/onboarding-page-guides.js"?21:17}`;
+      script.src=`${src}?v=${src==="assets/js/onboarding-page-guides.js"?22:18}`;
       script.onload=resolve;
       script.onerror=reject;
       document.body.append(script);

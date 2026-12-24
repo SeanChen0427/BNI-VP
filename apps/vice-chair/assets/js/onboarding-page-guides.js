@@ -157,6 +157,19 @@
       ]
     }),
 
+    "page:month-end":page({
+      key:"month-end",
+      name:"月底紅綠燈提醒",
+      title:"最後一次例會前，提醒夥伴還差多少",
+      vp:"匯入本月 PALMS 後，系統以前五個月加本月實績，列出每位會員距離綠燈的差距。",
+      committee:"副主席匯入本月 PALMS 後，你可以查看名單並複製提醒文字給夥伴。",
+      steps:[
+        s("upload","更新資料","#monthEndUpload","匯入本月 PALMS","在最後一次例會前，匯出本月 1 日至今天的 PALMS 後匯入；不會取代正式的每月資料。",{roles:VP}),
+        s("list","提醒名單","#monthEndResults","查看還差多少","以一對一、引薦與培訓為主；只有因出席扣分而無法綠燈者，才另列來賓或引薦金額。"),
+        s("copy","提醒名單","#monthEndCopy","複製提醒","可複製整份名單，也可在每位會員旁複製個人提醒，再自行貼到 LINE；系統不會自動發送。")
+      ]
+    }),
+
     "page:analysis-review":page({
       key:"analysis-review",
       name:"月度分析審閱",

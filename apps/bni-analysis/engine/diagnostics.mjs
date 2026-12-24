@@ -160,6 +160,39 @@ function weakForRenewal(scored, annualByName) {
   return reasons.length > 0 ? { reasons, estimated: true } : null;
 }
 
+// 升綠判定共用規則：月初黃燈突圍與月底衝刺提醒都只由此決定最省行動量的組合。
+export function selectGreenPath(options, gapToGreen) {
+  // Enumerate complete combinations. A cheap partial referral tier must not
+  // prevent selecting a higher tier in that same item (Sean 2026-10-01).
+  const groups = ["referral", "oneToOne", "education"].map(item => [null, ...options.filter(o => o.item === item)]);
+  const combinations = [];
+  for (const referral of groups[0]) for (const oneToOne of groups[1]) for (const education of groups[2]) {
+    const path = [referral, oneToOne, education].filter(Boolean);
+    combinations.push({ path, gain: path.reduce((sum, o) => sum + o.pointsGain, 0), cost: path.reduce((sum, o) => sum + o.extraActions, 0) });
+  }
+  const covering = combinations.filter(p => p.gain >= gapToGreen).sort((a, b) => a.cost - b.cost || a.gain - b.gain || a.path.length - b.path.length);
+  return covering[0] || combinations.sort((a, b) => b.gain - a.gain || a.cost - b.cost)[0];
+}
+
+// 僅當缺席扣分使引薦、一對一、培訓全滿仍不足 70 分，才列來賓／交易替代方案（Sean 2026-10-01）。
+export function attendanceAlternatives(scored) {
+  const m = scored.metrics;
+  const controllableCeiling = scored.scores.absence + scored.scores.visitor + scored.scores.tyfcb + 20 + 15 + 15;
+  const attendanceBlocksGreen = scored.scores.absence < 20 && controllableCeiling < 70;
+  const alternatives = [];
+  if (attendanceBlocksGreen) {
+    const visitors = [{ target: m.visitors, gain: 0 }, ...[[7, 10], [11, 15]].filter(([, points]) => points > scored.scores.visitor).map(([target, points]) => ({ target, gain: points - scored.scores.visitor }))];
+    const transactions = [{ target: m.tyfcb, gain: 0 }, ...[[400000, 5], [800000, 10], [2000000, 15]].filter(([, points]) => points > scored.scores.tyfcb).map(([target, points]) => ({ target, gain: points - scored.scores.tyfcb }))];
+    const plans = visitors.flatMap(v => transactions.map(t => ({ v, t, gain: v.gain + t.gain, count: Number(v.gain > 0) + Number(t.gain > 0) })))
+      .filter(p => controllableCeiling + p.gain >= 70)
+      .sort((a, b) => a.count - b.count || a.t.target - b.t.target || a.v.target - b.v.target);
+    const alternative = plans[0];
+    if (alternative?.v.gain) alternatives.push({ item: "visitor", condition: "窗口累計來賓 " + alternative.v.target + " 位（目前 " + m.visitors + "，還需 " + Math.max(0, alternative.v.target - m.visitors) + " 位）", pointsGain: alternative.v.gain, note: "僅因缺席失分，三項補滿仍未達70分；與列出的其他替代項合併" });
+    if (alternative?.t.gain) alternatives.push({ item: "tyfcb", condition: "窗口累計交易 " + alternative.t.target / 10000 + " 萬（目前 " + (m.tyfcb / 10000).toFixed(1) + " 萬，還需 " + Math.max(0, alternative.t.target - m.tyfcb).toLocaleString() + " 元）", pointsGain: alternative.t.gain, note: "僅因缺席失分，三項補滿仍未達70分；與列出的其他替代項合併" });
+  }
+  return { controllableCeiling, attendanceBlocksGreen, alternatives };
+}
+
 // 黃燈突圍：全部為估算。引擎產出缺口數據，敘事由 AI 審視層補充。
 export function yellowBreakthrough(scored, { monthWeeks = 4 } = {}) {
   if (scored.light !== "yellow") return null;
@@ -193,32 +226,11 @@ export function yellowBreakthrough(scored, { monthWeeks = 4 } = {}) {
     options.push({ item: "education", tierScore: pts, pointsGain: gain, extraActions: Math.max(0, th - m.ceu), unit: "培訓分（現值計，滾出月份會使分數自動變動）", estimated: true });
   }
 
-  // Enumerate complete combinations. A cheap partial referral tier must not
-  // prevent selecting a higher tier in that same item (Sean 2026-10-01).
-  const groups = ["referral", "oneToOne", "education"].map(item => [null, ...options.filter(o => o.item === item)]);
-  const combinations = [];
-  for (const referral of groups[0]) for (const oneToOne of groups[1]) for (const education of groups[2]) {
-    const path = [referral, oneToOne, education].filter(Boolean);
-    combinations.push({ path, gain: path.reduce((sum, o) => sum + o.pointsGain, 0), cost: path.reduce((sum, o) => sum + o.extraActions, 0) });
-  }
-  const covering = combinations.filter(p => p.gain >= gapToGreen).sort((a, b) => a.cost - b.cost || a.gain - b.gain || a.path.length - b.path.length);
-  const selected = covering[0] || combinations.sort((a, b) => b.gain - a.gain || a.cost - b.cost)[0];
+  const selected = selectGreenPath(options, gapToGreen);
   const path = selected.path;
   const additionalActions = Object.fromEntries(["referral", "oneToOne", "education"].map(item => [item, path.find(o => o.item === item)?.extraActions || 0]));
   const monthlyActions = { referral: Math.ceil(1.5 * monthWeeks) + additionalActions.referral, oneToOne: 2 * monthWeeks + additionalActions.oneToOne, education: additionalActions.education };
-  const controllableCeiling = scored.scores.absence + scored.scores.visitor + scored.scores.tyfcb + 20 + 15 + 15;
-  const attendanceBlocksGreen = scored.scores.absence < 20 && controllableCeiling < 70;
-  const alternatives = [];
-  if (attendanceBlocksGreen) {
-    const visitors = [{ target: m.visitors, gain: 0 }, ...[[7, 10], [11, 15]].filter(([, points]) => points > scored.scores.visitor).map(([target, points]) => ({ target, gain: points - scored.scores.visitor }))];
-    const transactions = [{ target: m.tyfcb, gain: 0 }, ...[[400000, 5], [800000, 10], [2000000, 15]].filter(([, points]) => points > scored.scores.tyfcb).map(([target, points]) => ({ target, gain: points - scored.scores.tyfcb }))];
-    const plans = visitors.flatMap(v => transactions.map(t => ({ v, t, gain: v.gain + t.gain, count: Number(v.gain > 0) + Number(t.gain > 0) })))
-      .filter(p => controllableCeiling + p.gain >= 70)
-      .sort((a, b) => a.count - b.count || a.t.target - b.t.target || a.v.target - b.v.target);
-    const alternative = plans[0];
-    if (alternative?.v.gain) alternatives.push({ item: "visitor", condition: "窗口累計來賓 " + alternative.v.target + " 位（目前 " + m.visitors + "，還需 " + Math.max(0, alternative.v.target - m.visitors) + " 位）", pointsGain: alternative.v.gain, note: "僅因缺席失分，三項補滿仍未達70分；與列出的其他替代項合併" });
-    if (alternative?.t.gain) alternatives.push({ item: "tyfcb", condition: "窗口累計交易 " + alternative.t.target / 10000 + " 萬（目前 " + (m.tyfcb / 10000).toFixed(1) + " 萬，還需 " + Math.max(0, alternative.t.target - m.tyfcb).toLocaleString() + " 元）", pointsGain: alternative.t.gain, note: "僅因缺席失分，三項補滿仍未達70分；與列出的其他替代項合併" });
-  }
+  const { controllableCeiling, attendanceBlocksGreen, alternatives } = attendanceAlternatives(scored);
   return {
     name: scored.name, total: scored.total, gapToGreen,
     windowNote: `估算：6 個月滾動窗，滾出約 ${rolledOut} 週、本月以 ${monthWeeks} 週計`,
